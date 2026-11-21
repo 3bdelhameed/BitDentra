@@ -38,6 +38,10 @@
     //  CORE: رسم كل سنة بـ plain fill (مفيش gradient IDs)
     // ─────────────────────────────────────────────────────────────
     function toothSVG(num, cond, selected) {
+        // Use the shared realistic renderer when available (realistic_teeth.js)
+        if (typeof window.realToothSVG === 'function') {
+            return window.realToothSVG(num, cond || 'healthy', { selected: !!selected, width: 22, height: 50, viewBox: '4 0 32 70' });
+        }
         const type = TYPES[num] || 'molar';
         const U    = isUpper(num);
         const col  = selected ? CONDITIONS.selected : (CONDITIONS[cond] || CONDITIONS.healthy);
@@ -109,7 +113,7 @@
         return `
         <path d="M13,${cej} C12,${cej+(U?-4:4)} 12,${rM} 14,${rTip+(U?2:-2)}
                  C15,${rTip} 15,${rTip} 16,${rTip+(U?1:-1)}
-                 C17,${rTip+(U?2:-2)} 18,${rM} 17,${cej+(U?-4:4)} C17,${cej} 13,${cej} Z"
+                 C17,${rTip+(U?2:-2)} 18,${rM} 17,${cej+(U?-4:4)} Q17,${cej} 13,${cej} Z"
               fill="${col.r}" stroke="${col.ol}" stroke-width="0.8"/>
         <path d="M6,${cej} C6,${cej+(U?-1:1)} 8,${cej+(U?-3:3)} 15,${cej+(U?-3:3)}
                  C22,${cej+(U?-3:3)} 24,${cej+(U?-1:1)} 24,${cej}
@@ -199,11 +203,11 @@
         const fossa = U ? (cY1+cY2)/2+4 : (cY1+cY2)/2-4;
         const root = U
             ? `M7,${cej} C6,${cej-5} 6,${rY1+14} 9,${rY1+5} C10,${rY1+2} 12,${rY1} 13,${rY1+1}
-               C14,${rY1} 15,${rY1} 16,${rY1} C17,${rY1} 18,${rY1+1}
-               C20,${rY1+2} 21,${rY1+5} C24,${rY1+14} 24,${cej-5} 23,${cej} Z`
+               C14,${rY1} 15,${rY1} 16,${rY1} Q17,${rY1} 18,${rY1+1}
+               Q20,${rY1+2} 21,${rY1+5} C24,${rY1+14} 24,${cej-5} 23,${cej} Z`
             : `M7,${cej} C6,${cej+5} 6,${rY2-14} 9,${rY2-5} C10,${rY2-2} 12,${rY2} 13,${rY2-1}
-               C14,${rY2} 15,${rY2} 16,${rY2} C17,${rY2} 18,${rY2-1}
-               C20,${rY2-2} 21,${rY2-5} C24,${rY2-14} 24,${cej+5} 23,${cej} Z`;
+               C14,${rY2} 15,${rY2} 16,${rY2} Q17,${rY2} 18,${rY2-1}
+               Q20,${rY2-2} 21,${rY2-5} C24,${rY2-14} 24,${cej+5} 23,${cej} Z`;
         return `
         <path d="${root}" fill="${col.r}" stroke="${col.ol}" stroke-width="0.9"/>
         <path d="M4,${cej} C4,${cej+(U?-2:2)} 7,${cej+(U?-4:4)} 15,${cej+(U?-4:4)}

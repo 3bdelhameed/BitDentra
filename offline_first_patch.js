@@ -1801,25 +1801,25 @@
             badge.innerHTML = withRefresh(`
                 <span style="display:flex;align-items:center;gap:4px;color:#b45309;font-size:11px;font-weight:700;cursor:pointer" onclick="window.showOfflineQueue&&showOfflineQueue()">
                     <i class="fa-solid fa-circle" style="font-size:6px;color:#ef4444;"></i>
-                    <i class="fa-solid fa-wifi-slash" style="font-size:10px"></i> Offline
+                    <i class="fa-solid fa-wifi-slash" style="font-size:10px"></i> <span class="bd-sync-label">Offline</span>
                     ${q.length > 0 ? `<span style="background:#ef4444;color:white;border-radius:999px;padding:0 5px;font-size:9px">${q.length}</span>` : ''}
                 </span>`);
         } else if (_isSyncing) {
             badge.innerHTML = withRefresh(`
                 <span style="display:flex;align-items:center;gap:4px;color:#2563eb;font-size:11px;font-weight:700">
-                    <i class="fa-solid fa-rotate fa-spin" style="font-size:10px"></i> Syncing…
+                    <i class="fa-solid fa-rotate fa-spin" style="font-size:10px"></i> <span class="bd-sync-label">Syncing…</span>
                 </span>`);
         } else if (q.length > 0) {
             badge.innerHTML = withRefresh(`
                 <span style="display:flex;align-items:center;gap:4px;color:#b45309;font-size:11px;font-weight:700;cursor:pointer" onclick="window.showOfflineQueue&&showOfflineQueue()">
-                    <i class="fa-solid fa-clock-rotate-left" style="font-size:10px"></i> Pending sync
+                    <i class="fa-solid fa-clock-rotate-left" style="font-size:10px"></i> <span class="bd-sync-label">Pending sync</span>
                     <span style="background:#f59e0b;color:white;border-radius:999px;padding:0 5px;font-size:9px">${q.length}</span>
                 </span>`);
         } else {
             badge.innerHTML = withRefresh(`
                 <span style="display:flex;align-items:center;gap:4px;color:#15803d;font-size:11px;font-weight:700">
                     <i class="fa-solid fa-circle" style="font-size:6px;color:#10b981;"></i>
-                    <i class="fa-solid fa-cloud-check" style="font-size:10px"></i> Cloud Sync
+                    <i class="fa-solid fa-cloud-check" style="font-size:10px"></i> <span class="bd-sync-label">Cloud Sync</span>
                 </span>`);
         }
 
@@ -2056,17 +2056,7 @@
     // ══════════════════════════════════════════════════════════════
     window.syncOfflineQueue = syncQueue;
 
-    window.showOfflineQueue = function () {
-        const q = getQueue();
-        if (!q.length) {
-            alert('✅ كل حاجة متزامنة — مفيش عمليات معلقة');
-            return;
-        }
-        const lines = q.map((op, i) =>
-            `${i + 1}. ${op.action.toUpperCase()} → ${op.table}${op.id ? ` (id: ${op.id})` : ''}`
-        ).join('\n');
-        alert(`📋 عمليات في انتظار المزامنة (${q.length}):\n\n${lines}\n\nستُزامن تلقائياً لما النت يرجع`);
-    };
+    /* [cleanup] removed unused earlier copy of showOfflineQueue() — the active version is defined further below */
 
     window.clearOfflineQueue = async function () {
         if (!confirm('⚠️ مسح الـ queue؟\nستفقد التغييرات اللي مش اتزامنت لـ Supabase.')) return;

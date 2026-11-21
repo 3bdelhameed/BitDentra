@@ -58,6 +58,10 @@ document.addEventListener('DOMContentLoaded', function () {
     function isUp(n){return n>=11&&n<=28;}
 
     function toothSVG(num, cond, sel) {
+        // Use the shared realistic renderer when available (realistic_teeth.js)
+        if (typeof window.realToothSVG === 'function') {
+            return window.realToothSVG(num, cond || 'healthy', { selected: !!sel, width: 20, height: 48, viewBox: '4 0 32 70' });
+        }
         const U   = isUp(num);
         const col = sel ? COND_COLORS.selected : (COND_COLORS[cond]||COND_COLORS.healthy);
         const typ = TOOTH_TYPE[num]||'molar';

@@ -13,8 +13,7 @@ const allowedExtensions = new Set([
   ".jpeg",
   ".svg",
   ".ico",
-  ".css",
-  ".sql"
+  ".css"
 ]);
 
 const blockedFiles = new Set([
@@ -38,6 +37,13 @@ for (const entry of fs.readdirSync(projectRoot, { withFileTypes: true })) {
   }
 
   fs.copyFileSync(path.join(projectRoot, fileName), path.join(destination, fileName));
+  copied += 1;
+}
+
+// Local libraries (Tailwind CSS, Dexie, Chart.js, Font Awesome) live in /vendor
+const vendorDir = path.join(projectRoot, "vendor");
+if (fs.existsSync(vendorDir)) {
+  fs.cpSync(vendorDir, path.join(destination, "vendor"), { recursive: true });
   copied += 1;
 }
 

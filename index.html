@@ -20,10 +20,10 @@
     </script>
     <script src="auth.js"></script>
     <script>if (!window.clinicAuth || !window.clinicAuth.requireSession('login.html')) { }</script>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <script src="https://unpkg.com/dexie/dist/dexie.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <link rel="stylesheet" href="vendor/tailwind.css">
+    <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css">
+    <script src="vendor/dexie.min.js"></script>
+    <script src="vendor/chart.umd.min.js"></script>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#2563eb">
@@ -1254,6 +1254,36 @@
             transition: opacity 0.25s ease;
         }
     </style>
+    <style id="bd-chart-ltr">
+        /* Dental charts follow the FDI clinical view (patient's right = viewer's left)
+           and must NOT be mirrored when the interface switches to Arabic (RTL). */
+        #upperTeeth, #lowerTeeth, #tpUpperRow, #tpLowerRow { direction: ltr !important; }
+        /* When a row is wider than the screen, never hide its start (flex centering bug) */
+        #upperTeeth, #lowerTeeth, #tpUpperRow, #tpLowerRow { justify-content: safe center !important; }
+        /* Phones & tablets: shrink the profile chart so the whole arch fits the width */
+        @media (max-width: 900px) {
+            #upperTeeth svg, #lowerTeeth svg {
+                width: min(36px, calc((100vw - 96px) / 17)) !important;
+                height: auto !important;
+            }
+            #upperTeeth > div span, #lowerTeeth > div span { font-size: 7.5px !important; }
+            #upperTeeth, #lowerTeeth { gap: 1px !important; }
+            /* header sync chip: icon + count only */
+            .bd-sync-label { display: none !important; }
+            /* profile cards may shrink to the screen width; chart legend wraps */
+            #profileView .grid > * { min-width: 0; }
+            #profileView .flex.gap-2.text-xs { flex-wrap: wrap; row-gap: 4px; }
+        }
+        @media (max-width: 640px) {
+            /* header fits the screen: tighter spacing, long titles are shortened */
+            header.h-14 { padding-left: 8px !important; padding-right: 8px !important; gap: 4px; }
+            header.h-14 > div { min-width: 0; gap: 4px !important; }
+            header.h-14 > div > div { gap: 4px !important; }
+            #headerTitle { min-width: 0; max-width: 26vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            /* dark mode stays available in Settings → Appearance */
+            #darkModeBtn { display: none !important; }
+        }
+    </style>
 </head>
 
 <body class="flex h-screen overflow-hidden text-gray-800">
@@ -1692,14 +1722,14 @@
                                     Canal</span>
                             </div>
                         </div>
-                        <p class="text-center text-[10px] font-semibold text-gray-400 mb-1">— Upper Jaw —</p>
+                        <p class="text-center text-[10px] font-semibold text-gray-400 mb-1"><span data-t="profile.upperJaw">— Upper Jaw —</span></p>
                         <div id="upperTeeth" style="overflow-x:auto;"></div>
                         <div style="border-top:2px dashed #e2e8f0;margin:10px 0 6px;position:relative;">
                             <span
                                 style="position:absolute;left:50%;transform:translateX(-50%);top:-9px;background:white;padding:0 8px;font-size:9px;color:#94a3b8;font-weight:700;"><span
                                     data-t="profile.midline">MIDLINE</span></span>
                         </div>
-                        <p class="text-center text-[10px] font-semibold text-gray-400 mb-1">— Lower Jaw —</p>
+                        <p class="text-center text-[10px] font-semibold text-gray-400 mb-1"><span data-t="profile.lowerJaw">— Lower Jaw —</span></p>
                         <div id="lowerTeeth" style="overflow-x:auto;"></div>
                     </div>
 
@@ -3285,7 +3315,7 @@
                         <div class="flex justify-center gap-0.5 mb-0.5" id="tpUpperRow"></div>
                         <div class="border-t border-dashed border-gray-300 my-1.5 relative">
                             <span
-                                class="absolute left-1/2 -translate-x-1/2 -top-[9px] bg-gray-50 px-2 text-[8px] text-gray-400 font-bold">MIDLINE</span>
+                                class="absolute left-1/2 -translate-x-1/2 -top-[9px] bg-gray-50 px-2 text-[8px] text-gray-400 font-bold"><span data-t="profile.midline">MIDLINE</span></span>
                         </div>
                         <div class="flex justify-center gap-0.5 mt-0.5" id="tpLowerRow"></div>
                         <p class="text-center text-[9px] font-bold text-gray-400 mt-1 tracking-widest"><span
@@ -3486,18 +3516,21 @@
                         placeholder="Expense description"></div>
                 <div><label class="text-xs font-semibold text-gray-500 block mb-1">Category</label>
                     <select id="expenseCategory" class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm">
-                        <option>Supplies</option>
-                        <option>Rent</option>
-                        <option>Salaries</option>
-                        <option>Utilities</option>
-                        <option>Equipment</option>
-                        <option>Maintenance</option>
-                        <option>Other</option>
+                        <option value="Supplies">Supplies</option>
+                        <option value="Rent">Rent</option>
+                        <option value="Salaries">Salaries</option>
+                        <option value="Utilities">Utilities</option>
+                        <option value="Equipment">Equipment</option>
+                        <option value="Maintenance">Maintenance</option>
+                        <option value="Other">Other</option>
                     </select>
                 </div>
                 <div><label class="text-xs font-semibold text-gray-500 block mb-1">Amount *</label><input type="number"
                         id="expenseAmount" min="0" required
                         class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm" placeholder="0"></div>
+                <div><label class="text-xs font-semibold text-gray-500 block mb-1">Date *</label><input type="date"
+                        id="expenseDate" required
+                        class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm"></div>
                 <button type="submit" class="btn btn-red w-full justify-center"><i class="fa-solid fa-save"></i> Save
                     Expense</button>
             </form>
@@ -4030,6 +4063,13 @@
     <script src="easy_wins.js"></script>
     <script src="patient_powerups.js"></script>
     <script src="profile_header_fix.js"></script>
+    <script src="realistic_teeth.js"></script>
+    <script src="edit_records_patch.js"></script>
+    <script src="daily_close.js"></script>
+    <script src="wa_reminders.js"></script>
+    <script src="followup_suggest.js"></script>
+    <script src="smart_assistant.js"></script>
+    <script src="i18n_ar_patch.js"></script>
 
     <!-- ══ REPORT TABS ══ -->
     <script>

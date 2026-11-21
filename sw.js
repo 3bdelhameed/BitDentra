@@ -1,4 +1,4 @@
-const CACHE_NAME = 'clinic-app-v31';
+const CACHE_NAME = 'clinic-app-v36';
 
 const LOCAL_FILES = [
     'login.html',
@@ -34,6 +34,20 @@ const LOCAL_FILES = [
     'easy_wins.js',
     'patient_powerups.js',
     'profile_header_fix.js',
+    'realistic_teeth.js',
+    'edit_records_patch.js',
+    'daily_close.js',
+    'wa_reminders.js',
+    'followup_suggest.js',
+    'smart_assistant.js',
+    'i18n_ar_patch.js',
+    'vendor/tailwind.css',
+    'vendor/dexie.min.js',
+    'vendor/chart.umd.min.js',
+    'vendor/fontawesome/css/all.min.css',
+    'vendor/fontawesome/webfonts/fa-solid-900.woff2',
+    'vendor/fontawesome/webfonts/fa-regular-400.woff2',
+    'vendor/fontawesome/webfonts/fa-brands-400.woff2',
     'icon.png',
     'logo.png',
     'logo1.png',

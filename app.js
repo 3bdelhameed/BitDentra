@@ -2627,7 +2627,7 @@ document.getElementById('newExpenseForm').addEventListener('submit', async e => 
         item:     document.getElementById('expenseItem').value.trim(),
         category: document.getElementById('expenseCategory').value,
         amount:   parseFloat(document.getElementById('expenseAmount').value) || 0,
-        date:     today()
+        date:     (document.getElementById('expenseDate') && document.getElementById('expenseDate').value) || today()
     });
     e.target.reset();
     closeModal('addExpenseModal');
@@ -3272,85 +3272,7 @@ window.goToToday = function() {
 };
 
 // ── 16. EXPENSES ─────────────────────────
-async function loadExpenses() {
-    const [expenses, rawPayables] = await Promise.all([
-        dbGetAll('expenses'),
-        dbGetAll('payables').catch(() => [])
-    ]);
-    const payables = sortPayablesByDate(rawPayables.map(normalizePayableRecord));
-    const payableCompanies = groupPayablesByCompany(payables);
-    if (currentPayableCompanyKey && !payableCompanies.some(company => company.company_key === currentPayableCompanyKey)) {
-        currentPayableCompanyKey = '';
-    }
-    if (!currentPayableCompanyKey && payableCompanies.length) {
-        currentPayableCompanyKey = payableCompanies[0].company_key;
-    }
-    const selectedPayableCompany = payableCompanies.find(company => company.company_key === currentPayableCompanyKey) || null;
-    const filteredPayables = selectedPayableCompany ? selectedPayableCompany.payables : payables;
-    const payableStats = summarizePayables(payables);
-    const curr = getCurrency();
-    const thisMonth = today().slice(0,7);
-    let totalMonth = 0, totalAll = 0;
-    expenses.forEach(e => {
-        totalAll += parseFloat(e.amount)||0;
-        if ((e.date||'').startsWith(thisMonth)) totalMonth += parseFloat(e.amount)||0;
-    });
-    document.getElementById('expTotalMonth').innerText = `${totalMonth} ${curr}`;
-    document.getElementById('expTotalAll').innerText   = `${totalAll} ${curr}`;
-    document.getElementById('expCount').innerText      = expenses.length;
-
-    document.getElementById('expensesTableBody').innerHTML = expenses.length ? expenses.map(e => `
-        <tr class="border-b border-gray-50 hover:bg-gray-50 text-sm">
-            <td class="p-3 font-semibold text-gray-800">${e.item}</td>
-            <td class="p-3"><span class="badge" style="background:#f1f5f9;color:#475569;">${e.category||'Other'}</span></td>
-            <td class="p-3 text-red-500 font-bold">${e.amount||0} ${curr}</td>
-            <td class="p-3 text-gray-400">${e.date}</td>
-            <td class="p-3 text-center"><button onclick="deleteExpense(${e.id})" class="btn text-xs px-2 py-1" style="background:#fef2f2;color:#ef4444;border:1px solid #fecaca;"><i class="fa-solid fa-trash"></i></button></td>
-        </tr>
-    `).join('') : `
-        <tr>
-            <td colspan="5" class="p-6 text-center text-sm text-gray-400">
-                ${currentLang === 'ar' ? 'لا توجد مصروفات مسجلة حالياً' : 'No expenses recorded yet'}
-            </td>
-        </tr>
-    `;
-
-    const statusStyles = {
-        unpaid: 'background:#fef2f2;color:#dc2626;',
-        partial: 'background:#fff7ed;color:#ea580c;',
-        paid: 'background:#f0fdf4;color:#16a34a;'
-    };
-    document.getElementById('payablesTotalAll').innerText = `${payableStats.totalAmount} ${curr}`;
-    document.getElementById('payablesPaidAll').innerText = `${payableStats.totalPaid} ${curr}`;
-    document.getElementById('payablesOutstanding').innerText = `${payableStats.totalRemaining} ${curr}`;
-    document.getElementById('payablesCount').innerText = payables.length;
-    document.getElementById('payablesTableBody').innerHTML = payables.length ? payables.map(payable => `
-        <tr class="border-b border-gray-50 hover:bg-amber-50/40 text-sm">
-            <td class="p-3">
-                <div class="font-semibold text-gray-800">${payable.creditor_name || '—'}</div>
-                ${payable.note ? `<div class="text-[11px] text-gray-400 mt-1">${payable.note}</div>` : ''}
-            </td>
-            <td class="p-3"><span class="badge" style="background:#fff7ed;color:#9a3412;">${translatePayableCategory(payable.category)}</span></td>
-            <td class="p-3 font-bold text-gray-800">${payable.amount} ${curr}</td>
-            <td class="p-3 font-bold text-green-600">${payable.paid_amount} ${curr}</td>
-            <td class="p-3 font-bold ${payable.remaining_amount > 0 ? 'text-red-500' : 'text-emerald-600'}">${payable.remaining_amount} ${curr}</td>
-            <td class="p-3 text-gray-400">${payable.due_date || '—'}</td>
-            <td class="p-3"><span class="badge" style="${statusStyles[payable.status] || statusStyles.unpaid}">${translatePayableStatus(payable.status)}</span></td>
-            <td class="p-3 text-center">
-                <div class="flex gap-1 justify-center">
-                    <button onclick="openPayableModal(${payable.id})" class="btn text-xs px-2 py-1" style="background:#eff6ff;color:#2563eb;border:1px solid #bfdbfe;"><i class="fa-solid fa-pen"></i></button>
-                    <button onclick="deletePayable(${payable.id})" class="btn text-xs px-2 py-1" style="background:#fef2f2;color:#ef4444;border:1px solid #fecaca;"><i class="fa-solid fa-trash"></i></button>
-                </div>
-            </td>
-        </tr>
-    `).join('') : `
-        <tr>
-            <td colspan="8" class="p-6 text-center text-sm text-gray-400">
-                ${currentLang === 'ar' ? 'لا توجد ديون مسجلة حالياً' : 'No payables recorded yet'}
-            </td>
-        </tr>
-    `;
-}
+/* [cleanup] removed unused earlier copy of loadExpenses() — the active version is defined further below */
 
 window.deleteExpense = async function(id) {
     if (!confirm(t('confirm.deleteExpense'))) return;
@@ -3382,59 +3304,7 @@ window.clearPayableCompanyFilter = async function() {
     await loadPayablesView();
 };
 
-async function loadExpenses() {
-    const [expenses, rawPayables] = await Promise.all([
-        dbGetAll('expenses'),
-        dbGetAll('payables').catch(() => [])
-    ]);
-
-    const payables = sortPayablesByDate(rawPayables.map(normalizePayableRecord));
-    const payableCompanies = groupPayablesByCompany(payables);
-    if (currentPayableCompanyKey && !payableCompanies.some(company => company.company_key === currentPayableCompanyKey)) {
-        currentPayableCompanyKey = '';
-    }
-    if (!currentPayableCompanyKey && payableCompanies.length) {
-        currentPayableCompanyKey = payableCompanies[0].company_key;
-    }
-    const selectedPayableCompany = payableCompanies.find(company => company.company_key === currentPayableCompanyKey) || null;
-    const filteredPayables = selectedPayableCompany ? selectedPayableCompany.payables : payables;
-    const payableStats = summarizePayables(payables);
-    const curr = getCurrency();
-    const thisMonth = today().slice(0, 7);
-
-    let totalMonth = 0;
-    let totalAll = 0;
-    expenses.forEach(expense => {
-        totalAll += toMoneyNumber(expense.amount);
-        if ((expense.date || '').startsWith(thisMonth)) totalMonth += toMoneyNumber(expense.amount);
-    });
-
-    document.getElementById('expTotalMonth').innerText = `${totalMonth} ${curr}`;
-    document.getElementById('expTotalAll').innerText = `${totalAll} ${curr}`;
-    document.getElementById('expCount').innerText = expenses.length;
-    document.getElementById('expensesTableBody').innerHTML = expenses.length ? expenses.map(expense => `
-        <tr class="border-b border-gray-50 hover:bg-gray-50 text-sm">
-            <td class="p-3 font-semibold text-gray-800">${expense.item}</td>
-            <td class="p-3"><span class="badge" style="background:#f1f5f9;color:#475569;">${expense.category || 'Other'}</span></td>
-            <td class="p-3 text-red-500 font-bold">${toMoneyNumber(expense.amount).toLocaleString()} ${curr}</td>
-            <td class="p-3 text-gray-400">${expense.date || '—'}</td>
-            <td class="p-3 text-center"><button onclick="deleteExpense(${expense.id})" class="btn text-xs px-2 py-1" style="background:#fef2f2;color:#ef4444;border:1px solid #fecaca;"><i class="fa-solid fa-trash"></i></button></td>
-        </tr>
-    `).join('') : `
-        <tr>
-            <td colspan="5" class="p-6 text-center text-sm text-gray-400">
-                ${currentLang === 'ar' ? 'لا توجد مصروفات مسجلة حالياً' : 'No expenses recorded yet'}
-            </td>
-        </tr>
-    `;
-
-    document.getElementById('payablesTotalAll').innerText = `${payableStats.totalAmount.toLocaleString()} ${curr}`;
-    document.getElementById('payablesPaidAll').innerText = `${payableStats.totalPaid.toLocaleString()} ${curr}`;
-    document.getElementById('payablesOutstanding').innerText = `${payableStats.totalRemaining.toLocaleString()} ${curr}`;
-    document.getElementById('payablesCount').innerText = payables.length;
-    renderPayableCompanyProfiles(payableCompanies, selectedPayableCompany, curr);
-    renderPayablesTable(filteredPayables, curr, selectedPayableCompany);
-}
+/* [cleanup] removed unused earlier copy of loadExpenses() — the active version is defined further below */
 
 async function loadPayablesView() {
     const rawPayables = await dbGetAll('payables').catch(() => []);
@@ -6021,48 +5891,9 @@ window.setInvoiceType = function(type) {
     if (btnSupp) { btnSupp.classList.toggle('border-blue-500', !isPat); btnSupp.classList.toggle('bg-blue-50',   !isPat); btnSupp.classList.toggle('text-blue-700', !isPat); btnSupp.classList.toggle('border-gray-200', isPat);  btnSupp.classList.toggle('bg-white', isPat);  btnSupp.classList.toggle('text-gray-500', isPat); }
 };
 
-window.loadInvoices = async function() {
-    const curr = getCurrency();
-    const invoices = await dbGetAll('invoices');
-    const tbody = document.getElementById('invoicesTableBody');
-    const empty = document.getElementById('invoicesEmpty');
-    if (!invoices.length) { tbody.innerHTML = ''; empty.classList.remove('hidden'); return; }
-    empty.classList.add('hidden');
-    tbody.innerHTML = invoices.sort((a,b) => b.id - a.id).map(inv => {
-        const due       = (parseFloat(inv.total)||0) - (parseFloat(inv.paid)||0);
-        const rawName   = inv.patient_name || inv.patientName || '—';
-        const isSupp    = rawName.startsWith('🏢 ');
-        const name      = isSupp ? rawName.slice(3) : rawName;
-        const typeBadge = isSupp
-            ? `<span class="badge" style="background:#f0fdf4;color:#15803d;font-size:10px"><i class="fa-solid fa-building mr-1"></i>مورد</span>`
-            : `<span class="badge" style="background:#eff6ff;color:#1d4ed8;font-size:10px"><i class="fa-solid fa-user mr-1"></i>مريض</span>`;
-        const statusColor = due <= 0 ? 'text-green-600' : due === (parseFloat(inv.total)||0) ? 'text-red-500' : 'text-yellow-600';
-        return `<tr class="border-b border-gray-50 hover:bg-slate-50">
-            <td class="px-4 py-3 text-xs text-gray-400 font-mono">#${String(inv.id).padStart(4,'0')}</td>
-            <td class="px-4 py-3 font-semibold text-gray-700">${name}</td>
-            <td class="px-4 py-3 inv-hide-mobile">${typeBadge}</td>
-            <td class="px-4 py-3 text-xs text-gray-400 inv-hide-mobile">${inv.date||''}</td>
-            <td class="px-4 py-3 text-right font-bold">${(parseFloat(inv.total)||0).toLocaleString()} ${curr}</td>
-            <td class="px-4 py-3 text-right text-green-600 font-semibold inv-hide-mobile">${(parseFloat(inv.paid)||0).toLocaleString()} ${curr}</td>
-            <td class="px-4 py-3 text-right font-bold ${statusColor}">${due.toLocaleString()} ${curr}</td>
-            <td class="px-4 py-3 text-center">
-                <button onclick="printInvoice(${inv.id})" class="btn btn-outline text-xs px-2 py-1"><i class="fa-solid fa-print"></i></button>
-                <button onclick="deleteInvoice(${inv.id})" class="btn btn-gray text-xs px-2 py-1 ml-1"><i class="fa-solid fa-trash"></i></button>
-            </td>
-        </tr>`;
-    }).join('');
-};
+/* [cleanup] removed unused earlier copy of loadInvoices() — the active version is defined further below */
 
-window.addInvoiceItem = function() {
-    const container = document.getElementById('invoiceItemsContainer');
-    const div = document.createElement('div');
-    div.className = 'flex gap-2 items-center invoice-item';
-    div.innerHTML = `
-        <input type="text" placeholder="الوصف" class="flex-1 border border-gray-200 rounded-lg px-3 py-2 text-sm inv-desc">
-        <input type="number" placeholder="المبلغ" class="w-28 border border-gray-200 rounded-lg px-3 py-2 text-sm inv-amount" oninput="updateInvoiceTotal()">
-        <button onclick="this.parentElement.remove();updateInvoiceTotal()" class="text-red-400 hover:text-red-600 w-6 h-6 flex items-center justify-center flex-shrink-0"><i class="fa-solid fa-xmark"></i></button>`;
-    container.appendChild(div);
-};
+/* [cleanup] removed unused earlier copy of addInvoiceItem() — the active version is defined further below */
 
 window.updateInvoiceTotal = function() {
     let subtotal = 0;
@@ -6076,157 +5907,11 @@ window.updateInvoiceTotal = function() {
     if (totEl) totEl.textContent = net.toLocaleString() + ' ' + curr;
 };
 
-window.saveInvoice = async function() {
-    const type = document.getElementById('invoiceType')?.value || 'patient';
-    const curr = getCurrency();
-    let entityName = '', patientId = null;
+/* [cleanup] removed unused earlier copy of saveInvoice() — the active version is defined further below */
 
-    if (type === 'patient') {
-        patientId = parseInt(document.getElementById('invoicePatientId').value);
-        const pRows = await dbGetAll('patients');
-        const patient = pRows.find(r => r.id == patientId);
-        if (!patient) { showToast('اختر مريضاً', 'error'); return; }
-        entityName = patient.name;
-    } else {
-        entityName = (document.getElementById('invoiceSupplierName')?.value || '').trim();
-        if (!entityName) { showToast('ادخل اسم المورد', 'error'); return; }
-    }
+/* [cleanup] removed unused earlier copy of deleteInvoice() — the active version is defined further below */
 
-    const items = [];
-    document.querySelectorAll('.invoice-item').forEach(row => {
-        const desc   = row.querySelector('.inv-desc').value.trim();
-        const amount = parseFloat(row.querySelector('.inv-amount').value) || 0;
-        if (desc || amount) items.push({ desc, amount });
-    });
-    if (!items.length) { showToast('أضف بنداً واحداً على الأقل', 'error'); return; }
-
-    const subtotal = items.reduce((s,i) => s + i.amount, 0);
-    const discount = parseFloat(document.getElementById('invoiceDiscount')?.value) || 0;
-    const total    = Math.max(0, subtotal - discount);
-    const paid     = parseFloat(document.getElementById('invoicePaid').value) || 0;
-    const notes    = document.getElementById('invoiceNotes').value.trim() || null;
-
-    // ✅ snake_case يطابق الـ Supabase schema الفعلي
-    const displayName = type === 'supplier' ? `🏢 ${entityName}` : entityName;
-
-    await dbInsert('invoices', {
-        patient_id:   patientId,
-        patient_name: displayName,
-        date:         document.getElementById('invoiceDate').value || today(),
-        due_date:     document.getElementById('invoiceDueDate').value || null,
-        items,
-        total,
-        paid,
-        notes:  document.getElementById('invoiceNotes').value || null,
-        status: paid >= total ? 'paid' : paid > 0 ? 'partial' : 'unpaid'
-    });
-    closeModal('createInvoiceModal');
-    showToast('✅ تم حفظ الفاتورة', 'success');
-    loadInvoices();
-};
-
-window.deleteInvoice = async function(id) {
-    if (!confirm('Delete this invoice?')) return;
-    await dbDelete('invoices', id);
-    loadInvoices();
-    showToast('Invoice deleted');
-};
-
-window.printInvoice = async function(id) {
-    const invRows = await dbGetAll('invoices'); const inv = invRows.find(r=>r.id==id);
-    if (!inv) return;
-    const s = getSettings();
-    const curr = getCurrency();
-    // ✅ FIX: يدعم snake_case و camelCase
-    const patName = inv.patient_name || inv.patientName || '—';
-    const due = Math.max(0, (parseFloat(inv.total)||0) - (parseFloat(inv.paid)||0));
-    const isPaid = due <= 0;
-    const logoHtml = s.logo
-        ? `<img src="${s.logo}" style="height:70px;object-fit:contain;margin-bottom:10px;">`
-        : `<div style="width:64px;height:64px;border-radius:12px;background:#eff6ff;font-size:38px;display:flex;align-items:center;justify-content:center;margin-bottom:8px;">🦷</div>`;
-    const html = `<!DOCTYPE html><html dir="auto"><head><meta charset="UTF-8">
-    <title>Invoice #${String(inv.id).padStart(4,'0')}</title>
-    <style>
-        *{box-sizing:border-box;margin:0;padding:0;}
-        body{font-family:'Segoe UI',Arial,sans-serif;background:#fff;color:#1e293b;padding:40px;
-            -webkit-print-color-adjust:exact;print-color-adjust:exact;}
-        .page{max-width:680px;margin:0 auto;}
-        .header{display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:24px;border-bottom:3px solid #2563eb;margin-bottom:28px;}
-        .clinic-logo{text-align:center;}
-        .clinic-name{font-size:22px;font-weight:800;color:#2563eb;margin-top:6px;}
-        .clinic-sub{font-size:12px;color:#64748b;margin-top:3px;}
-        .invoice-meta{text-align:right;}
-        .invoice-title{font-size:28px;font-weight:900;color:#1e293b;letter-spacing:1px;}
-        .invoice-num{font-size:13px;color:#64748b;margin-top:4px;}
-        .invoice-date{font-size:12px;color:#94a3b8;margin-top:2px;}
-        .patient-box{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:16px 20px;margin-bottom:24px;display:flex;justify-content:space-between;align-items:center;}
-        .patient-label{font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;}
-        .patient-name{font-size:17px;font-weight:700;color:#1e293b;}
-        .badge{display:inline-block;padding:4px 14px;border-radius:999px;font-size:11px;font-weight:700;}
-        .badge-paid{background:#dcfce7;color:#16a34a;}
-        .badge-due{background:#fee2e2;color:#dc2626;}
-        table{width:100%;border-collapse:collapse;margin-bottom:20px;}
-        thead tr{background:#2563eb;}
-        thead th{color:#fff;padding:11px 14px;font-size:12px;font-weight:600;text-align:left;}
-        thead th:last-child{text-align:right;}
-        tbody tr:nth-child(even){background:#f8fafc;}
-        tbody td{padding:11px 14px;font-size:13px;border-bottom:1px solid #f1f5f9;}
-        tbody td:last-child{text-align:right;font-weight:600;}
-        .totals{display:flex;justify-content:flex-end;}
-        .totals-box{width:260px;}
-        .totals-row{display:flex;justify-content:space-between;padding:7px 0;font-size:13px;border-bottom:1px solid #f1f5f9;}
-        .totals-row.final{border-bottom:none;margin-top:6px;padding-top:10px;border-top:2px solid #e2e8f0;}
-        .totals-row.final .lbl{font-size:15px;font-weight:800;}
-        .totals-row.final .val{font-size:17px;font-weight:900;color:${isPaid?'#16a34a':'#dc2626'};}
-        .notes-box{margin-top:20px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:12px 16px;font-size:12px;color:#92400e;}
-        .footer{margin-top:36px;padding-top:16px;border-top:1px solid #e2e8f0;display:flex;justify-content:space-between;font-size:11px;color:#94a3b8;}
-        @media print{@page{margin:15mm;size:A4}body{padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact;}}
-    </style></head><body>
-    <div class="page">
-        <div class="header">
-            <div class="clinic-logo">
-                ${logoHtml}
-                <div class="clinic-name">${s.clinicName || 'Dental Clinic'}</div>
-                <div class="clinic-sub">${[s.phone, s.address].filter(Boolean).join(' · ')}</div>
-            </div>
-            <div class="invoice-meta">
-                <div class="invoice-title">INVOICE</div>
-                <div class="invoice-num">#${String(inv.id).padStart(4,'0')}</div>
-                <div class="invoice-date">Date: ${inv.date || '—'}</div>
-                ${inv.due_date||inv.dueDate ? `<div class="invoice-date">Due: ${inv.due_date||inv.dueDate}</div>` : ''}
-            </div>
-        </div>
-        <div class="patient-box">
-            <div>
-                <div class="patient-label">Billed To</div>
-                <div class="patient-name">${patName}</div>
-            </div>
-            <span class="badge ${isPaid?'badge-paid':'badge-due'}">${isPaid?'✓ PAID':'UNPAID'}</span>
-        </div>
-        <table>
-            <thead><tr><th>#</th><th>Description</th><th style="text-align:right">Amount</th></tr></thead>
-            <tbody>
-                ${(inv.items||[]).map((item,i)=>`
-                <tr><td style="color:#94a3b8">${i+1}</td><td>${item.desc||'—'}</td><td>${parseFloat(item.amount||0).toFixed(2)} ${curr}</td></tr>`).join('')}
-            </tbody>
-        </table>
-        <div class="totals">
-            <div class="totals-box">
-                <div class="totals-row"><span>Subtotal</span><span>${parseFloat(inv.total||0).toFixed(2)} ${curr}</span></div>
-                <div class="totals-row" style="color:#16a34a"><span>Paid</span><span>${parseFloat(inv.paid||0).toFixed(2)} ${curr}</span></div>
-                <div class="totals-row final"><span class="lbl">Balance Due</span><span class="val">${due.toFixed(2)} ${curr}</span></div>
-            </div>
-        </div>
-        ${inv.notes ? `<div class="notes-box"><strong>📋 Notes:</strong> ${inv.notes}</div>` : ''}
-        <div class="footer">
-            <span>⚕ ${s.clinicName || 'Dental Clinic'}</span>
-            <span>${s.phone || ''}</span>
-        </div>
-    </div>
-    <script>window.onload=()=>{window.print();}<\/script></body></html>`;
-    const w = window.open('', '_blank', 'width=820,height=950');
-    w.document.write(html); w.document.close();
-};
+/* [cleanup] removed unused earlier copy of printInvoice() — the active version is defined further below */
 
 // ── 26. REMINDERS ────────────────────────
 window.checkReminders = async function() {
@@ -7331,165 +7016,7 @@ document.addEventListener('click', function(e) {
 });
 
 // ── Patient Quick View ──────────────────────────────────
-window.openPatientQuickView = async function(patientId) {
-    // close dropdown & clear input
-    document.getElementById('globalSearchDropdown').classList.remove('open');
-    document.getElementById('globalSearchInput').value = '';
-
-    const p = await db.patients.get(patientId);
-    if (!p) return;
-
-    // Avatar & Name
-    const initials = (p.name||'?').split(' ').map(w=>w[0]).join('').toUpperCase().slice(0,2);
-    document.getElementById('pqvAvatar').textContent = initials;
-    document.getElementById('pqvName').textContent = p.name || '';
-    document.getElementById('pqvSub').textContent = [p.phone, p.gender, p.age ? p.age+' yrs':null].filter(Boolean).join('  ·  ');
-
-    // Open Profile button
-    const btn = document.getElementById('pqvOpenProfileBtn');
-    btn.onclick = () => { closeModal('patientQuickModal'); if(typeof openPatientProfile==='function') openPatientProfile(patientId); };
-
-    // Info Row
-    const infoRow = document.getElementById('pqvInfoRow');
-    infoRow.innerHTML = `
-        <div class="bg-slate-50 rounded-xl p-3 text-center">
-            <div class="text-xs text-gray-400 mb-1">Phone</div>
-            <div class="font-semibold text-gray-700 text-sm">${p.phone||'—'}</div>
-        </div>
-        <div class="bg-slate-50 rounded-xl p-3 text-center">
-            <div class="text-xs text-gray-400 mb-1">Age / Gender</div>
-            <div class="font-semibold text-gray-700 text-sm">${p.age||'—'} / ${p.gender||'—'}</div>
-        </div>
-        <div class="bg-slate-50 rounded-xl p-3 text-center">
-            <div class="text-xs text-gray-400 mb-1">Registered</div>
-            <div class="font-semibold text-gray-700 text-sm">${(p.createdAt||p.created_at||'').slice(0,10)||'—'}</div>
-        </div>
-    `;
-
-    // Load related data — filter manually to handle patientId vs patient_id and int vs string
-    const pid = patientId;
-    const pidStr = String(pid);
-    const matchPid = r => String(r.patientId||r.patient_id||'') === pidStr;
-
-    const safeFilter = async (table) => {
-        try {
-            let rows = [];
-            try { rows = await db[table].where('patientId').equals(pid).toArray(); } catch(e){}
-            if (!rows.length) {
-                try { rows = await db[table].toArray(); } catch(e2){ return []; }
-                rows = rows.filter(matchPid);
-            }
-            return rows.sort((a,b)=> (b.date||'') > (a.date||'') ? 1 : -1);
-        } catch(e) { return []; }
-    };
-
-    const [appts, treatments, rxList, invoices] = await Promise.all([
-        safeFilter('appointments'),
-        safeFilter('treatments'),
-        safeFilter('prescriptions'),
-        db.invoices ? safeFilter('invoices') : Promise.resolve([]),
-    ]);
-
-    // Balance
-    const totalDue = treatments.reduce((s,t)=>s+(parseFloat(t.totalCost||t.total_cost)||0),0);
-    const totalPaid = treatments.reduce((s,t)=>s+(parseFloat(t.paid)||0),0);
-    const remaining = totalDue - totalPaid;
-    const currency = localStorage.getItem('clinicCurrency') || 'EGP';
-    document.getElementById('pqvBalanceRow').innerHTML = `
-        <div class="bg-blue-50 rounded-xl p-3 text-center">
-            <div class="text-xs text-blue-400 mb-1">Total Due</div>
-            <div class="font-bold text-blue-700">${totalDue.toLocaleString()} ${currency}</div>
-        </div>
-        <div class="bg-green-50 rounded-xl p-3 text-center">
-            <div class="text-xs text-green-500 mb-1">Total Paid</div>
-            <div class="font-bold text-green-700">${totalPaid.toLocaleString()} ${currency}</div>
-        </div>
-        <div class="rounded-xl p-3 text-center ${remaining>0?'bg-red-50':'bg-gray-50'}">
-            <div class="text-xs mb-1 ${remaining>0?'text-red-400':'text-gray-400'}">Remaining</div>
-            <div class="font-bold ${remaining>0?'text-red-600':'text-gray-500'}">${remaining.toLocaleString()} ${currency}</div>
-        </div>
-    `;
-
-    // Appointments Tab
-    document.getElementById('pqvAppts').innerHTML = appts.length ? `
-        <table class="w-full text-sm">
-            <thead><tr class="text-xs text-gray-400 border-b border-gray-100">
-                <th class="text-left py-2 px-2">Date</th>
-                <th class="text-left py-2 px-2">Time</th>
-                <th class="text-left py-2 px-2">Doctor</th>
-                <th class="text-left py-2 px-2">Complaint</th>
-                <th class="text-left py-2 px-2">Status</th>
-            </tr></thead>
-            <tbody>${appts.map(a=>`
-                <tr class="border-b border-gray-50 hover:bg-slate-50">
-                    <td class="py-2 px-2 font-medium">${a.date||''}</td>
-                    <td class="py-2 px-2 text-gray-500">${a.time||''}</td>
-                    <td class="py-2 px-2 text-gray-600">${a.doctor||''}</td>
-                    <td class="py-2 px-2 text-gray-500 max-w-[140px] truncate">${a.complaint||''}</td>
-                    <td class="py-2 px-2"><span class="badge badge-${a.status||'waiting'}">${a.status||'waiting'}</span></td>
-                </tr>`).join('')}
-            </tbody>
-        </table>` : '<p class="text-center text-gray-400 py-8 text-sm">No appointments yet</p>';
-
-    // Treatments Tab
-    document.getElementById('pqvTreatments').innerHTML = treatments.length ? `
-        <table class="w-full text-sm">
-            <thead><tr class="text-xs text-gray-400 border-b border-gray-100">
-                <th class="text-left py-2 px-2">Date</th>
-                <th class="text-left py-2 px-2">Procedure</th>
-                <th class="text-left py-2 px-2">Tooth</th>
-                <th class="text-left py-2 px-2">Cost</th>
-                <th class="text-left py-2 px-2">Paid</th>
-            </tr></thead>
-            <tbody>${treatments.map(tr=>`
-                <tr class="border-b border-gray-50 hover:bg-slate-50">
-                    <td class="py-2 px-2 font-medium">${tr.date||''}</td>
-                    <td class="py-2 px-2">${tr.procedure||''}</td>
-                    <td class="py-2 px-2 text-gray-400">${tr.toothNumber||'—'}</td>
-                    <td class="py-2 px-2 text-blue-600 font-semibold">${(parseFloat(tr.totalCost||tr.total_cost)||0).toLocaleString()}</td>
-                    <td class="py-2 px-2 text-green-600 font-semibold">${(parseFloat(tr.paid)||0).toLocaleString()}</td>
-                </tr>`).join('')}
-            </tbody>
-        </table>` : '<p class="text-center text-gray-400 py-8 text-sm">No treatments yet</p>';
-
-    // Prescriptions Tab
-    document.getElementById('pqvRx').innerHTML = rxList.length ? `
-        <div class="space-y-2">${rxList.map(rx=>`
-            <div class="bg-slate-50 rounded-xl p-3 border border-gray-100">
-                <div class="flex justify-between items-center mb-1">
-                    <span class="font-semibold text-sm text-indigo-700">${rx.diagnosis||'Prescription'}</span>
-                    <span class="text-xs text-gray-400">${rx.date||''}</span>
-                </div>
-                <p class="text-xs text-gray-600 whitespace-pre-line">${rx.meds||''}</p>
-                ${rx.instructions?`<p class="text-xs text-gray-400 mt-1 italic">${rx.instructions}</p>`:''}
-            </div>`).join('')}
-        </div>` : '<p class="text-center text-gray-400 py-8 text-sm">No prescriptions yet</p>';
-
-    // Invoices Tab
-    document.getElementById('pqvInvoices').innerHTML = invoices.length ? `
-        <table class="w-full text-sm">
-            <thead><tr class="text-xs text-gray-400 border-b border-gray-100">
-                <th class="text-left py-2 px-2">Date</th>
-                <th class="text-left py-2 px-2">Total</th>
-                <th class="text-left py-2 px-2">Paid</th>
-                <th class="text-left py-2 px-2">Status</th>
-            </tr></thead>
-            <tbody>${invoices.map(inv=>`
-                <tr class="border-b border-gray-50 hover:bg-slate-50">
-                    <td class="py-2 px-2 font-medium">${inv.date||''}</td>
-                    <td class="py-2 px-2 text-blue-600 font-semibold">${(inv.total||0).toLocaleString()} ${currency}</td>
-                    <td class="py-2 px-2 text-green-600">${(inv.paid||0).toLocaleString()} ${currency}</td>
-                    <td class="py-2 px-2"><span class="badge badge-${inv.status==='paid'?'examined':inv.status==='partial'?'inside':'waiting'}">${inv.status||'pending'}</span></td>
-                </tr>`).join('')}
-            </tbody>
-        </table>` : '<p class="text-center text-gray-400 py-8 text-sm">No invoices yet</p>';
-
-    // Reset tabs
-    document.querySelectorAll('.pqv-tab').forEach((t,i)=>{ t.classList.toggle('active',i===0); });
-    document.querySelectorAll('.pqv-panel').forEach((p,i)=>{ p.classList.toggle('active',i===0); });
-
-    openModal('patientQuickModal');
-};
+/* [cleanup] removed unused earlier copy of openPatientQuickView() — the active version is defined further below */
 
 window.switchPqvTab = function(btn, panelId) {
     document.querySelectorAll('.pqv-tab').forEach(t=>t.classList.remove('active'));
