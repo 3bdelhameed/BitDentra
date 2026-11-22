@@ -1266,7 +1266,7 @@
 
         for (const [table] of Object.entries(TABLE_TO_DEXIE)) {
             try {
-                const { data, error } = await window._sb.from(table).select('*').limit(5000);
+                const { data, error } = await (typeof window.bdFetchAllRows === 'function' ? window.bdFetchAllRows(table) : window._sb.from(table).select('*').limit(5000));
                 if (error || !data) continue;
                 await safeDexieSync(table, data);
             } catch (e) { /* skip */ }
@@ -1694,7 +1694,7 @@
         for (const [table, dStore] of Object.entries(TABLE_TO_DEXIE)) {
             try {
                 if (!db[dStore]) continue;
-                const { data, error } = await window._sb.from(table).select('*').limit(5000);
+                const { data, error } = await (typeof window.bdFetchAllRows === 'function' ? window.bdFetchAllRows(table) : window._sb.from(table).select('*').limit(5000));
                 if (!error && data) {
                     await safeDexieSync(table, data);
                     if (data.length > 0)

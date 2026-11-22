@@ -100,7 +100,7 @@
             let nextAppt = null;
             try {
                 const appts = await window.dbGetAll('appointments', { patient_id: patientId });
-                const today = new Date().toISOString().split('T')[0];
+                const today = typeof window.today === 'function' ? window.today() : new Date().toISOString().split('T')[0];
                 const upcoming = appts.filter(a => a.date >= today && a.status !== 'Cancelled')
                                     .sort((a,b) => a.date.localeCompare(b.date));
                 nextAppt = upcoming[0] || null;

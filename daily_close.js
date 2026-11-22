@@ -41,21 +41,10 @@
                 };
             });
 
-        // ── OUT (same rules as the dashboard) ──
-        const outs = [];
-        (data.expenses || []).forEach(e => {
-            if (dOnly(e.date) === date && money(e.amount)) outs.push({ kind: 'expense', label: e.item || '—', cat: e.category || '', amount: money(e.amount) });
-        });
-        (data.labOrders || []).forEach(o => {
-            const paid = money(o.paid_to_lab ?? o.paidToLab ?? 0);
-            if (paid && dOnly(o.created_at || o.order_date || o.date) === date)
-                outs.push({ kind: 'lab', label: (o.lab_name || o.labName || L('معمل', 'Lab')) + (o.patient_name || o.patientName ? ' — ' + (o.patient_name || o.patientName) : ''), cat: o.work_type || o.workType || '', amount: paid });
-        });
-        (data.payables || []).forEach(p => {
-            const paid = money(p.paid_amount ?? p.paidAmount ?? 0);
-            if (paid && dOnly(p.date || p.payment_date || p.created_at) === date)
-                outs.push({ kind: 'payable', label: p.creditor_name || p.creditorName || '—', cat: p.category || '', amount: paid });
-        });
+        // ── OUT: the same cash-out ledger as the dashboard (each payment on its real date) ──
+        const outs = (data.cashOutEntries || [])
+            .filter(e => e.date === date && money(e.amount))
+            .map(e => ({ kind: e.kind, label: e.label || '—', cat: e.category || '', amount: money(e.amount) }));
 
         // ── Doctors ──
         const docs = new Map();

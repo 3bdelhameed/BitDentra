@@ -1,10 +1,12 @@
-const CACHE_NAME = 'clinic-app-v36';
+const CACHE_NAME = 'clinic-app-v39';
 
 const LOCAL_FILES = [
     'login.html',
     'index.html',
     'auth.js',
+    'html_guard.js',
     'app.js',
+    'dashboard_money.js',
     'manifest.json',
     'supabase-config.js',
     'local_db.js',
@@ -40,6 +42,7 @@ const LOCAL_FILES = [
     'wa_reminders.js',
     'followup_suggest.js',
     'smart_assistant.js',
+    'auth_guard.js',
     'i18n_ar_patch.js',
     'vendor/tailwind.css',
     'vendor/dexie.min.js',

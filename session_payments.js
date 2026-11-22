@@ -460,7 +460,10 @@ async function recalcTreatmentPaid(treatmentId) {
         }
 
         const payments = await getPaymentsByTreatment(treatmentId);
-        const alreadyPaid = payments.reduce((s, p) => s + (parseFloat(p.amount) || 0), 0);
+        // No installment records yet → the amount paid when the treatment was recorded counts as paid
+        const alreadyPaid = payments.length
+            ? payments.reduce((s, p) => s + (parseFloat(p.amount) || 0), 0)
+            : (parseFloat(treatment && treatment.paid) || 0);
 
         let totalCost = 0;
         if (treatment) {
@@ -520,6 +523,40 @@ async function recalcTreatmentPaid(treatmentId) {
         }
     };
 
+    // ─── FIRST PAYMENT → its own record (once per treatment) ─────────
+    async function ensureOpeningPayment(treatmentId, patientId) {
+        const existing = await getPaymentsByTreatment(treatmentId);
+        if (existing.length) return null;                       // already has records
+        let tr = null;
+        try { if (window.db && window.db.treatments) tr = await window.db.treatments.get(parseInt(treatmentId)); } catch (_) {}
+        if (!tr && window._appCache?.treatments?.length) tr = window._appCache.treatments.find(t => t.id == treatmentId) || null;
+        if (!tr && typeof window.dbGetAll === 'function') {
+            try { tr = (await window.dbGetAll('treatments', { patient_id: patientId })).find(t => t.id == treatmentId) || null; } catch (_) {}
+        }
+        const opening = parseFloat(tr && tr.paid) || 0;
+        if (!tr || opening <= 0) return null;
+        const trDate = (typeof normalizeDateOnly === 'function' ? normalizeDateOnly(tr.date) : String(tr.date || '').slice(0, 10)) || getTodayDate();
+        const rec = {
+            treatment_id: parseInt(treatmentId),
+            patient_id:   parseInt(patientId) || tr.patient_id || tr.patientId || null,
+            session_num:  0,
+            amount:       opening,
+            notes:        'الدفعة الأولى عند تسجيل العلاج',
+            paid_at:      trDate,
+        };
+        const res = await window.dbInsert('session_payments', rec);
+        if (res) {
+            const cached = { ...rec, id: res.id || Date.now() + 1, _localOnly: !!(res._offline || res._queued) };
+            _cacheAdd(cached);
+            try {
+                const key = 'sp_pending_payments';
+                const ls = JSON.parse(localStorage.getItem(key) || '[]');
+                if (!ls.find(p => String(p.id) === String(cached.id))) { ls.push(cached); localStorage.setItem(key, JSON.stringify(ls)); }
+            } catch (_) {}
+        }
+        return res;
+    }
+
     // ─── SAVE ─────────────────────────────────────────────────────────
     window.saveSessionPayment = async function () {
         const treatmentId = parseInt(document.getElementById('spTrId').value);
@@ -549,6 +586,11 @@ async function recalcTreatmentPaid(treatmentId) {
                 notes:        notes || null,
                 paid_at:      paidAt,
             };
+
+            // ✅ FIX: the first payment (entered when the treatment was recorded) used to be
+            //    wiped out, because paid is recalculated as the sum of installment records.
+            //    Save it once as its own record, dated on the treatment date.
+            await ensureOpeningPayment(treatmentId, patientId);
 
             const result = await window.dbInsert('session_payments', paymentData);
 

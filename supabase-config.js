@@ -185,18 +185,49 @@ async function initSupabase() {
 // ══════════════════════════════════════════════════════════════════
 
 /** SELECT */
+// Read every row of a table, 1000 at a time (Supabase's per-request cap).
+// Resolves to { data, error } like a normal supabase query.
+window.bdFetchAllRows = async function (table, pageSize = 1000) {
+    const sb = window._sb || _sb;
+    const all = [];
+    for (let from = 0; ; from += pageSize) {
+        const { data, error } = await sb.from(table).select('*').order('id', { ascending: false }).range(from, from + pageSize - 1);
+        if (error) {
+            // table without an id column → single unordered read
+            if (from === 0) { const r = await sb.from(table).select('*'); return { data: r.data || [], error: r.error || null }; }
+            return { data: all, error };
+        }
+        const rows = data || [];
+        for (const r of rows) all.push(r);
+        if (rows.length < pageSize || from > 2000000) break;
+    }
+    return { data: all, error: null };
+};
+
 async function dbGetAll(table, filters = {}) {
     if (_sbReady) {
         try {
-            let q = _sb.from(table).select('*');
-            // skip undefined/null filters to avoid malformed REST requests
-            for (const [k, v] of Object.entries(filters)) {
-                if (v === undefined || v === null) continue;
-                q = q.eq(k, v);
+            // Supabase returns at most 1000 rows per request → read page by page,
+            // otherwise the oldest rows silently disappear once a table passes 1000.
+            const PAGE = 1000;
+            const all = [];
+            let failed = false;
+            for (let from = 0; ; from += PAGE) {
+                let q = _sb.from(table).select('*');
+                // skip undefined/null filters to avoid malformed REST requests
+                for (const [k, v] of Object.entries(filters || {})) {
+                    if (v === undefined || v === null) continue;
+                    q = q.eq(k, v);
+                }
+                q = q.order('id', { ascending: false }).range(from, from + PAGE - 1);
+                const { data, error } = await q;
+                if (error) { failed = true; break; }
+                const rows = data || [];
+                for (const r of rows) all.push(r);
+                if (rows.length < PAGE) break;
+                if (from > 2000000) break; // safety stop
             }
-            q = q.order('id', { ascending: false });
-            const { data, error } = await q;
-            if (!error) return data || [];
+            if (!failed) return all;
         } catch (e) {
             console.warn('[dbGetAll] Supabase error, falling back to Dexie:', e.message);
         }

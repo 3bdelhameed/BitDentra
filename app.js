@@ -1774,7 +1774,7 @@ function renderPayableCompanyProfiles(payableCompanies = [], selectedCompany = n
                 <div class="flex items-start justify-between gap-3">
                     <div>
                         <div class="text-[11px] text-gray-400">${t('exp.companyProfile')}</div>
-                        <div class="font-bold text-gray-800">${company.company_name}</div>
+                        <div class="font-bold text-gray-800">${(window.escapeHtml||String)(company.company_name)}</div>
                         <div class="text-[11px] text-gray-400 mt-1">${company.count} ${t('exp.companyEntries')}</div>
                     </div>
                     <span class="badge whitespace-nowrap" style="${statusStyles[company.status] || statusStyles.unpaid}">${translatePayableStatus(company.status)}</span>
@@ -1814,7 +1814,7 @@ function renderPayableCompanyProfiles(payableCompanies = [], selectedCompany = n
         <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
             <div>
                 <div class="text-xs text-gray-400 mb-1">${t('exp.companyProfile')}</div>
-                <h3 class="text-2xl font-bold text-gray-800">${selectedCompany.company_name}</h3>
+                <h3 class="text-2xl font-bold text-gray-800">${(window.escapeHtml||String)(selectedCompany.company_name)}</h3>
                 <div class="text-sm text-gray-500 mt-1">${t('exp.companyFilteredHint')}</div>
             </div>
             <button onclick="openPayableModal(null, '${encodeURIComponent(selectedCompany.company_name)}')" class="btn text-xs self-start" style="background:#f59e0b;color:white;">
@@ -1859,7 +1859,7 @@ function renderPayableCompanyProfiles(payableCompanies = [], selectedCompany = n
                     <div class="rounded-2xl border border-gray-100 px-4 py-3 flex items-center justify-between gap-3">
                         <div>
                             <div class="font-semibold text-gray-800">${translatePayableCategory(payable.category)}</div>
-                            <div class="text-xs text-gray-400 mt-1">${payable.note || payable.due_date || payable.date || '—'}</div>
+                            <div class="text-xs text-gray-400 mt-1">${(window.escapeHtml||String)(payable.note || payable.due_date || payable.date || '—')}</div>
                         </div>
                         <div class="text-right">
                             <div class="font-bold ${payable.remaining_amount > 0 ? 'text-red-500' : 'text-emerald-600'}">${payable.remaining_amount.toLocaleString()} ${curr}</div>
@@ -1897,9 +1897,9 @@ function renderPayablesTable(payables = [], curr = getCurrency(), selectedCompan
         <tr class="border-b border-gray-50 hover:bg-amber-50/40 text-sm">
             <td class="p-3">
                 <button type="button" onclick="selectPayableCompany('${encodeURIComponent(payable.company_key)}')" class="text-left">
-                    <div class="font-semibold text-gray-800 hover:text-amber-600 transition">${payable.company_name || '—'}</div>
+                    <div class="font-semibold text-gray-800 hover:text-amber-600 transition">${(window.escapeHtml||String)(payable.company_name || '—')}</div>
                 </button>
-                ${payable.note ? `<div class="text-[11px] text-gray-400 mt-1">${payable.note}</div>` : ''}
+                ${payable.note ? `<div class="text-[11px] text-gray-400 mt-1">${(window.escapeHtml||String)(payable.note)}</div>` : ''}
             </td>
             <td class="p-3"><span class="badge" style="background:#fff7ed;color:#9a3412;">${translatePayableCategory(payable.category)}</span></td>
             <td class="p-3 font-bold text-gray-800">${payable.amount.toLocaleString()} ${curr}</td>
@@ -2203,8 +2203,10 @@ async function getCleanReportCollections() {
     // Filter out lab expenses from general expenses to prevent double counting with lab_orders
     const generalExpenses = (rawExpenses || []).filter(e => {
         const cat = (e.category || '').toLowerCase();
-        return cat !== 'lab' && !cat.includes('معامل') && !cat.includes('معمل');
+        return cat !== 'lab' && cat !== 'payable_payment' && !cat.includes('معامل') && !cat.includes('معمل');
     });
+    // Every cash-out with its REAL date (general expenses + lab payments + supplier-debt payments)
+    const cashOutEntries = buildCashOutEntries(generalExpenses, rawExpenses || [], labOrders, payables);
 
     const reportAudit = {
         rawTreatments: rawTreatments.length,
@@ -2231,8 +2233,85 @@ async function getCleanReportCollections() {
         payableStats,
         labOrders,
         labStats,
+        cashOutEntries,
         reportAudit
     };
+}
+
+// ── Cash-out ledger ────────────────────────────────────────────────
+// Lab orders and supplier debts only store a running "paid" total. Later payments
+// are saved as expense rows tagged [lab_order:ID] / [payable:ID] (dated the day they
+// were paid). Here: first payment = total − later payments (on the order/debt date),
+// and each later payment on its own date. Old untagged lab-payment rows are matched
+// to their order by lab name + work type.
+function buildCashOutEntries(generalExpenses = [], allExpenses = [], labOrders = [], payables = []) {
+    const out = [];
+    const dOnly = v => normalizeDateOnly(v);
+    const tagOf = (row, kind) => {
+        const m = String(row?.notes || '').match(new RegExp('\\[' + kind + ':([^\\]]+)\\]'));
+        return m ? m[1] : null;
+    };
+
+    generalExpenses.forEach(e => {
+        const amount = toMoneyNumber(e.amount), date = dOnly(e.date);
+        if (amount && date) out.push({ kind: 'expense', date, amount, label: e.item || '', category: e.category || '', id: e.id });
+    });
+
+    // ── lab ──
+    const labRows = allExpenses.filter(e => String(e.category || '').toLowerCase() === 'lab');
+    const laterByOrder = new Map();
+    const unmatched = [];
+    const labText = o => `Lab Payment — ${o.lab_name || o.labName || ''} (${o.work_type || o.workType || ''})`;
+    labRows.forEach(r => {
+        let oid = tagOf(r, 'lab_order');
+        if (!oid) {   // legacy row: match by text, latest order created on/before the payment
+            const rd = dOnly(r.date);
+            const cands = labOrders.filter(o => labText(o) === r.item && dOnly(o.created_at || o.order_date || o.date) <= rd)
+                .sort((a, b) => dOnly(b.created_at || b.order_date || b.date).localeCompare(dOnly(a.created_at || a.order_date || a.date)));
+            if (cands[0]) oid = String(cands[0].id);
+        }
+        if (oid && labOrders.some(o => String(o.id) === String(oid))) {
+            const list = laterByOrder.get(String(oid)) || [];
+            list.push(r); laterByOrder.set(String(oid), list);
+        } else unmatched.push(r);
+    });
+    labOrders.forEach(o => {
+        const paid = toMoneyNumber(o.paid_to_lab ?? o.paidToLab ?? 0);
+        const later = laterByOrder.get(String(o.id)) || [];
+        const laterSum = later.reduce((sum, r) => sum + toMoneyNumber(r.amount), 0);
+        const initial = Math.max(0, paid - laterSum);
+        const label = `${o.lab_name || o.labName || ''}${(o.patient_name || o.patientName) ? ' — ' + (o.patient_name || o.patientName) : ''}`;
+        const cdate = dOnly(o.created_at || o.order_date || o.date);
+        if (initial > 0 && cdate) out.push({ kind: 'lab', date: cdate, amount: initial, label, category: o.work_type || o.workType || '', orderId: o.id });
+        later.forEach(r => { const d = dOnly(r.date), a = toMoneyNumber(r.amount); if (d && a) out.push({ kind: 'lab', date: d, amount: a, label, category: o.work_type || o.workType || '', orderId: o.id }); });
+    });
+    unmatched.forEach(r => { const d = dOnly(r.date), a = toMoneyNumber(r.amount); if (d && a) out.push({ kind: 'lab', date: d, amount: a, label: r.item || '', category: '' }); });
+
+    // ── supplier debts ──
+    const payRows = allExpenses.filter(e => String(e.category || '') === 'payable_payment');
+    const laterByPayable = new Map();
+    payRows.forEach(r => {
+        const pid = tagOf(r, 'payable');
+        if (pid && payables.some(p => String(p.id) === String(pid))) {
+            const list = laterByPayable.get(String(pid)) || [];
+            list.push(r); laterByPayable.set(String(pid), list);
+        }
+    });
+    payables.forEach(p => {
+        const paid = toMoneyNumber(p.paid_amount ?? p.paidAmount ?? 0);
+        const later = laterByPayable.get(String(p.id)) || [];
+        const laterSum = later.reduce((sum, r) => sum + toMoneyNumber(r.amount), 0);
+        const initial = Math.max(0, paid - laterSum);
+        const label = p.creditor_name || p.creditorName || '';
+        const pdate = dOnly(p.date || p.payment_date || p.created_at);
+        if (initial > 0 && pdate) out.push({ kind: 'payable', date: pdate, amount: initial, label, category: p.category || '', payableId: p.id });
+        later.forEach(r => { const d = dOnly(r.date), a = toMoneyNumber(r.amount); if (d && a) out.push({ kind: 'payable', date: d, amount: a, label, category: p.category || '', payableId: p.id }); });
+    });
+    return out;
+}
+
+function sumCashOut(entries = [], from, to) {
+    return entries.filter(e => e.date >= from && e.date <= (to || from)).reduce((s, e) => s + toMoneyNumber(e.amount), 0);
 }
 
 async function deleteRowsForPatient(table, patientId) {
@@ -2679,6 +2758,11 @@ document.getElementById('newPayableForm')?.addEventListener('submit', async e =>
     const id = document.getElementById('payableId').value;
     const amount = Math.max(0, toMoneyNumber(document.getElementById('payableAmount').value));
     const paidAmount = Math.min(amount, Math.max(0, toMoneyNumber(document.getElementById('payablePaid').value)));
+    // previous paid total (to record today's payment with its own date)
+    let _prevPaid = null;
+    if (id) {
+        try { const prev = (await dbGetAll('payables')).find(r => String(r.id) === String(id)); if (prev) _prevPaid = toMoneyNumber(prev.paid_amount ?? prev.paidAmount ?? 0); } catch (_) {}
+    }
 
     const payload = {
         creditor_name: document.getElementById('payableName').value.trim(),
@@ -2698,6 +2782,17 @@ document.getElementById('newPayableForm')?.addEventListener('submit', async e =>
 
     if (id) {
         await dbUpdate('payables', Number(id), payload);
+        // the amount paid now gets its own dated record (counted on the day it was paid)
+        const diff = Math.round((paidAmount - (_prevPaid ?? paidAmount)) * 100) / 100;
+        if (_prevPaid !== null && Math.abs(diff) >= 0.01) {
+            await dbInsert('expenses', {
+                item: `${diff > 0 ? 'سداد دين' : 'تصحيح سداد دين'} — ${payload.creditor_name}`,
+                category: 'payable_payment',
+                amount: diff,
+                date: today(),
+                notes: `[payable:${id}]`
+            }).catch(err => console.warn('[payables] payment record failed', err));
+        }
     } else {
         await dbInsert('payables', payload);
     }
@@ -2860,8 +2955,8 @@ async function loadPatientHistory(patientId) {
     list.innerHTML = display.map(tr => `
         <div class="border-b border-gray-50 py-2.5 flex justify-between items-start gap-2">
             <div class="flex-1 min-w-0">
-                <p class="font-semibold text-sm text-gray-800 truncate">${tr.procedure}${(tr.tooth_number||tr.toothNumber) ? ` <span class="text-blue-500 text-xs font-normal">#${tr.tooth_number||tr.toothNumber}</span>` : ''}</p>
-                <p class="text-xs text-gray-400">${tr.date}${tr.notes ? ' · ' + tr.notes : ''}</p>
+                <p class="font-semibold text-sm text-gray-800 truncate">${(window.escapeHtml||String)(tr.procedure)}${(tr.tooth_number||tr.toothNumber) ? ` <span class="text-blue-500 text-xs font-normal">#${tr.tooth_number||tr.toothNumber}</span>` : ''}</p>
+                <p class="text-xs text-gray-400">${(window.escapeHtml||String)(tr.date)}${tr.notes ? ' · ' + (window.escapeHtml||String)(tr.notes) : ''}</p>
             </div>
             <div class="text-right shrink-0">
                 <span class="block text-xs font-bold text-gray-700">${tr.total_cost||tr.totalCost||0} ${curr}</span>
@@ -2998,8 +3093,8 @@ function renderPatientsTable(patients, allTreatments) {
         });
         const debt = pCost - pPaid;
         const debtHtml = debt > 0
-            ? `<span class="badge" style="background:#fef2f2;color:#ef4444;">${debt} ${curr}</span>`
-            : `<span class="badge" style="background:#f0fdf4;color:#16a34a;">${t('patients.settled')}</span>`;
+            ? `<span class="badge" data-bal-pid="${esc(p.id)}" style="background:#fef2f2;color:#ef4444;">${debt} ${curr}</span>`
+            : `<span class="badge" data-bal-pid="${esc(p.id)}" style="background:#f0fdf4;color:#16a34a;">${t('patients.settled')}</span>`;
 
         // ══════════════════════════════════════════
         // FIX: عرض is_pregnant و is_breastfeeding في جدول المرضى
@@ -3330,7 +3425,8 @@ async function loadPayablesView() {
 }
 
 async function loadExpenses() {
-    const expenses = await dbGetAll('expenses');
+    // supplier-debt payment rows belong to Payables (they are counted there)
+    const expenses = (await dbGetAll('expenses')).filter(e => String(e.category || '') !== 'payable_payment');
     const curr = getCurrency();
     const thisMonth = today().slice(0, 7);
 
@@ -3346,7 +3442,7 @@ async function loadExpenses() {
     document.getElementById('expCount').innerText = expenses.length;
     document.getElementById('expensesTableBody').innerHTML = expenses.length ? expenses.map(expense => `
         <tr class="border-b border-gray-50 hover:bg-gray-50 text-sm">
-            <td class="p-3 font-semibold text-gray-800">${expense.item}</td>
+            <td class="p-3 font-semibold text-gray-800">${(window.escapeHtml||String)(expense.item)}</td>
             <td class="p-3"><span class="badge" style="background:#f1f5f9;color:#475569;">${expense.category || 'Other'}</span></td>
             <td class="p-3 text-red-500 font-bold">${toMoneyNumber(expense.amount).toLocaleString()} ${curr}</td>
             <td class="p-3 text-gray-400">${expense.date || '—'}</td>
@@ -3365,7 +3461,7 @@ async function loadPrescriptions() {
     const list = await dbGetAll('prescriptions');
     document.getElementById('prescriptionsTableBody').innerHTML = list.map(p => `
         <tr class="border-b border-gray-50 hover:bg-gray-50 text-sm">
-            <td class="p-3 font-semibold text-gray-800 cursor-pointer hover:text-blue-600" onclick="openPatientProfile(${p.patient_id||p.patientId})">${p.patient_name||p.patientName}</td>
+            <td class="p-3 font-semibold text-gray-800 cursor-pointer hover:text-blue-600" onclick="openPatientProfile(${p.patient_id||p.patientId})">${(window.escapeHtml||String)(p.patient_name||p.patientName)}</td>
             <td class="p-3 text-gray-600 whitespace-pre-line max-w-xs">${p.diagnosis ? `<p class="text-xs text-indigo-500 font-semibold mb-1">${p.diagnosis}</p>` : ''}${p.meds}</td>
             <td class="p-3 text-gray-400">${p.date}</td>
             <td class="p-3 text-center">
@@ -3570,19 +3666,10 @@ async function renderDailyProfitCard(treatments = null, collectionEntries = null
         .filter(entry => entry.date >= from && entry.date <= to)
         .reduce((sum, entry) => sum + toMoneyNumber(entry.amount), 0);
 
-    const dailyLabPaid = sourceLabOrders
-        .filter(o => normalizeDateOnly(o.created_at || o.order_date || o.date) === todayStr)
-        .reduce((sum, o) => sum + toMoneyNumber(o.paid_to_lab ?? o.paidToLab), 0);
-    const monthlyLabPaid = sourceLabOrders
-        .filter(o => { const d = normalizeDateOnly(o.created_at || o.order_date || o.date); return d >= from && d <= to; })
-        .reduce((sum, o) => sum + toMoneyNumber(o.paid_to_lab ?? o.paidToLab), 0);
-
-    const dailyActualExp = sourceExpenses
-        .filter(e => normalizeDateOnly(e.date) === todayStr)
-        .reduce((sum, e) => sum + toMoneyNumber(e.amount), 0) + dailyLabPaid;
-    const monthlyActualExp = sourceExpenses
-        .filter(e => { const d = normalizeDateOnly(e.date); return d >= from && d <= to; })
-        .reduce((sum, e) => sum + toMoneyNumber(e.amount), 0) + monthlyLabPaid;
+    // Cash out by its real date (expenses + lab payments + supplier-debt payments) — same as the dashboard
+    const cashOut = cleanData.cashOutEntries || [];
+    const dailyActualExp = sumCashOut(cashOut, todayStr, todayStr);
+    const monthlyActualExp = sumCashOut(cashOut, from, to);
 
     // النسب تُحسب على الصافي (بعد خصم المصاريف الفعلية والمعامل)
     const dailyRev   = Math.max(0, dailyGross   - dailyActualExp);
@@ -3890,6 +3977,12 @@ window.exportBackup = async function() {
         labOrders:     await safeGet('lab_orders'),
         inventory:     await safeGet('inventory'),
         doctors:       await safeGet('doctors'),
+        // payments ledger (revenue depends on it), x-rays, stock movements, patient notes
+        sessionPayments: await safeGet('session_payments'),
+        xrays:         await safeGet('xrays'),
+        inventoryLog:  await safeGet('inventory_log'),
+        patientNotesCloud: await safeGet('patient_notes'),
+        backupVersion: 2,
         exportedAt:    new Date().toISOString(),
         profitRatios:  getProfitRatios(),
     };
@@ -3925,15 +4018,25 @@ window.importBackup = async function(event) {
         labOrders:     'labOrders',
         inventory:     'inventory',
         doctors:       'doctors',
+        sessionPayments: 'session_payments',
+        xrays:         'xrays',
+        inventoryLog:  'inventoryLog',
     };
+    // Keep the original ids (so treatments stay linked to their patient and payments to
+    // their treatment) and never duplicate: rows whose id already exists are skipped.
+    let added = 0, skipped = 0;
     for (const [key, tbl] of Object.entries(TABLE_RESTORE_MAP)) {
-        if (data[key] && data[key].length > 0) {
-            try {
-                const rows = data[key].map(r => { const {id, ...rest} = r; return rest; });
-                await db[tbl].bulkAdd(rows);
-            } catch(e) { console.warn(`[importBackup] failed: ${tbl}`, e.message); }
-        }
+        if (!db[tbl] || !Array.isArray(data[key]) || !data[key].length) continue;
+        try {
+            const existing = new Set((await db[tbl].toCollection().primaryKeys()).map(String));
+            const rows = data[key].filter(r => {
+                if (r && r.id != null && existing.has(String(r.id))) { skipped++; return false; }
+                return !!r;
+            });
+            if (rows.length) { await db[tbl].bulkPut(rows); added += rows.length; }
+        } catch(e) { console.warn(`[importBackup] failed: ${tbl}`, e.message); }
     }
+    console.info('[importBackup] added', added, 'skipped (already present)', skipped);
     showToast(t('toast.backupImported'));
     updateDashboard();
 };
@@ -5939,8 +6042,8 @@ window.checkReminders = async function() {
         return appts.map(a => `
             <div class="flex items-center justify-between py-2.5 border-b border-gray-50 last:border-0">
                 <div>
-                    <p class="font-semibold text-gray-700 text-sm">${a.patient_name||a.patientName||''}</p>
-                    <p class="text-xs text-gray-400">${a.time || '--:--'} ${a.complaint ? '· '+a.complaint : ''}</p>
+                    <p class="font-semibold text-gray-700 text-sm">${(window.escapeHtml||String)(a.patient_name||a.patientName||'')}</p>
+                    <p class="text-xs text-gray-400">${(window.escapeHtml||String)(a.time || '--:--')} ${a.complaint ? '· '+(window.escapeHtml||String)(a.complaint) : ''}</p>
                 </div>
                 <div class="flex items-center gap-2">
                     <span class="badge badge-${(a.status||'waiting').toLowerCase()}">${a.status||'Waiting'}</span>
@@ -6437,15 +6540,15 @@ window.loadInventory = async function() {
 
         return `<tr class="border-b border-gray-50 hover:bg-slate-50 transition ${rowCls}">
             <td class="px-4 py-3">
-                <div class="font-semibold text-gray-800 text-sm">${item.name||''}</div>
-                ${item.supplier ? `<div class="text-xs text-gray-400">${item.supplier}</div>` : ''}
+                <div class="font-semibold text-gray-800 text-sm">${(window.escapeHtml||String)(item.name||'')}</div>
+                ${item.supplier ? `<div class="text-xs text-gray-400">${(window.escapeHtml||String)(item.supplier)}</div>` : ''}
                 ${isCrit ? '<span class="text-[9px] bg-red-100 text-red-600 px-1.5 py-0.5 rounded-full font-bold">OUT OF STOCK</span>' : ''}
                 ${isLow  ? '<span class="text-[9px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full font-bold">LOW STOCK</span>' : ''}
             </td>
-            <td class="px-4 py-3 text-sm">${catIcons[item.category]||'📦'} <span class="text-gray-500">${item.category||''}</span></td>
+            <td class="px-4 py-3 text-sm">${catIcons[item.category]||'📦'} <span class="text-gray-500">${(window.escapeHtml||String)(item.category||'')}</span></td>
             <td class="px-4 py-3 text-center">${qtyHtml}</td>
             <td class="px-4 py-3 text-center text-gray-400 text-sm">${minQty}</td>
-            <td class="px-4 py-3 text-sm text-gray-500">${item.unit||'pcs'}</td>
+            <td class="px-4 py-3 text-sm text-gray-500">${(window.escapeHtml||String)(item.unit||'pcs')}</td>
             <td class="px-4 py-3 text-right text-sm text-gray-600">${cost ? cost.toLocaleString()+' '+curr : '—'}</td>
             <td class="px-4 py-3 text-sm">${expiryHtml}</td>
             <td class="px-4 py-3 text-center">
@@ -6675,20 +6778,20 @@ window.loadLabOrders = async function() {
                         ${isUrgent ? '<span class="text-[9px] bg-red-100 text-red-700 px-2 py-0.5 rounded-full font-bold">🔴 URGENT</span>' : ''}
                         <span class="text-[10px] font-mono text-gray-300">#${String(order.id).padStart(4,'0')}</span>
                     </div>
-                    <p class="font-bold text-gray-800 text-sm truncate">${order.patient_name||order.patientName||'—'}</p>
-                    <p class="text-xs text-gray-500">${workLabels[order.work_type||order.workType]||order.work_type||''}</p>
+                    <p class="font-bold text-gray-800 text-sm truncate">${(window.escapeHtml||String)(order.patient_name||order.patientName||'—')}</p>
+                    <p class="text-xs text-gray-500">${(window.escapeHtml||String)(workLabels[order.work_type||order.workType]||order.work_type||'')}</p>
                 </div>
                 <span class="text-[10px] font-semibold px-2 py-1 rounded-lg border ${si.bg} ${si.border} ${si.text} whitespace-nowrap">
                     ${si.icon} ${si.label}
                 </span>
             </div>
             <div class="grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-gray-500 mb-3 bg-slate-50 rounded-xl p-2.5">
-                <div class="flex items-center gap-1"><span>🏛️</span><span class="font-medium text-gray-700">${order.lab_name||order.labName||'—'}</span></div>
+                <div class="flex items-center gap-1"><span>🏛️</span><span class="font-medium text-gray-700">${(window.escapeHtml||String)(order.lab_name||order.labName||'—')}</span></div>
                 <div class="flex items-center gap-1"><span>📅</span>
                     <span class="${isLate?'text-red-600 font-bold':'text-gray-600'}">${dueDate||'—'}${isLate?' ⚠️':''}</span>
                 </div>
-                ${order.teeth ? `<div class="flex items-center gap-1"><span>🦷</span><span>${order.teeth}</span></div>` : ''}
-                ${order.material ? `<div class="flex items-center gap-1"><span>🧱</span><span>${order.material}${(order.shade)?` / ${order.shade}`:''}</span></div>` : ''}
+                ${order.teeth ? `<div class="flex items-center gap-1"><span>🦷</span><span>${(window.escapeHtml||String)(order.teeth)}</span></div>` : ''}
+                ${order.material ? `<div class="flex items-center gap-1"><span>🧱</span><span>${(window.escapeHtml||String)(order.material)}${(order.shade)?` / ${(window.escapeHtml||String)(order.shade)}`:''}</span></div>` : ''}
             </div>
             <div class="flex justify-between items-center bg-gradient-to-r from-slate-50 to-white rounded-xl p-2.5 border border-gray-100 mb-3">
                 <div class="text-center">
@@ -6710,7 +6813,7 @@ window.loadLabOrders = async function() {
             </div>
             ${order.notes || order.status_note ? `
             <div class="text-xs text-gray-400 italic bg-yellow-50 rounded-lg px-2 py-1 mb-2 border border-yellow-100">
-                💬 ${order.status_note || order.notes || ''}
+                💬 ${(window.escapeHtml||String)(order.status_note || order.notes || '')}
             </div>` : ''}
             <div class="flex gap-2">
                 <button onclick="openLabStatusModal(${order.id})"
@@ -6850,7 +6953,7 @@ window.submitLabPayment = async function() {
         category: 'lab',
         amount:   amount,
         date:     today(),
-        notes:    document.getElementById('labPayNote').value || '',
+        notes:    `${document.getElementById('labPayNote').value || ''} [lab_order:${id}]`.trim(),
     }).catch(()=>{});
 
     closeModal('labPayModal');
@@ -6909,7 +7012,7 @@ window.loadLabReport = async function() {
             ${Object.entries(byLab).map(([lab, s]) => `
                 <div class="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-gray-100">
                     <div>
-                        <p class="font-semibold text-gray-800 text-sm">${lab}</p>
+                        <p class="font-semibold text-gray-800 text-sm">${(window.escapeHtml||String)(lab)}</p>
                         <p class="text-xs text-gray-400">${s.count} orders · ${s.pending} pending</p>
                     </div>
                     <div class="text-right">
@@ -7089,7 +7192,7 @@ window.loadInvoices = async function() {
         const statusColor = due <= 0 ? 'text-green-600' : due === total ? 'text-red-500' : 'text-yellow-600';
         return `<tr class="border-b border-gray-50 hover:bg-slate-50">
             <td class="px-4 py-3 text-xs text-gray-400 font-mono">#${String(inv.id).padStart(4, '0')}</td>
-            <td class="px-4 py-3 font-semibold text-gray-700">${name}</td>
+            <td class="px-4 py-3 font-semibold text-gray-700">${(window.escapeHtml||String)(name)}</td>
             <td class="px-4 py-3 inv-hide-mobile">${typeBadge}</td>
             <td class="px-4 py-3 text-xs text-gray-400 inv-hide-mobile">${inv.date || ''}</td>
             <td class="px-4 py-3 text-right font-bold">${total.toLocaleString()} ${curr}</td>
@@ -7315,8 +7418,8 @@ window.checkReminders = async function() {
         return rows.map(a => `
             <div class="flex items-center justify-between py-2.5 border-b border-gray-50 last:border-0">
                 <div>
-                    <p class="font-semibold text-gray-700 text-sm">${a.patient_name || a.patientName || ''}</p>
-                    <p class="text-xs text-gray-400">${a.time || '--:--'} ${a.complaint ? '· ' + a.complaint : ''}</p>
+                    <p class="font-semibold text-gray-700 text-sm">${(window.escapeHtml||String)(a.patient_name || a.patientName || '')}</p>
+                    <p class="text-xs text-gray-400">${(window.escapeHtml||String)(a.time || '--:--')} ${a.complaint ? '· ' + (window.escapeHtml||String)(a.complaint) : ''}</p>
                 </div>
                 <div class="flex items-center gap-2">
                     <span class="badge badge-${(a.status || 'waiting').toLowerCase()}">${translateAppointmentStatusLabel(a.status)}</span>

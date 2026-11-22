@@ -293,8 +293,8 @@
                                 <input type="text" id="userUsername" required class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm font-semibold" placeholder="ahmed99" dir="ltr">
                             </div>
                             <div>
-                                <label class="text-xs font-semibold text-gray-500 block mb-1">كلمة المرور (اتركها فارغة للإبقاء على الحالية)</label>
-                                <input type="password" id="userPassword" class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm font-semibold" placeholder="••••••••" dir="ltr" autocomplete="new-password">
+                                <label class="text-xs font-semibold text-gray-500 block mb-1">كلمة المرور — بتتحط في Supabase (هتظهرلك الخطوات بعد الحفظ)</label>
+                                <input type="password" id="userPassword" class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm font-semibold" placeholder="اكتب أي حاجة لو عايز تغيّرها" dir="ltr" autocomplete="new-password">
                             </div>
                         </div>
 
@@ -521,12 +521,8 @@
 
         try {
             if (!navigator.onLine) throw new Error('لا يوجد اتصال بالإنترنت.');
-            if (!id && !rawPassword) throw new Error('Password is required for new users.');
-            if (rawPassword) {
-                data.password = window.clinicAuth
-                    ? await window.clinicAuth.hashPassword(rawPassword)
-                    : rawPassword;
-            }
+            // Security upgrade: passwords live in Supabase Auth only — never stored in clinic_users.
+            // (the login account is created in Supabase → Authentication, see showAuthAccountHelp)
 
             if (id) {
                 const parsedId = isNaN(Number(id)) ? id : Number(id);
@@ -567,6 +563,7 @@
                 });
                 if (typeof showToast === 'function') showToast('تم إضافة المستخدم', 'success');
             }
+            if (!id || rawPassword) setTimeout(() => window.showAuthAccountHelp && window.showAuthAccountHelp(data.username, !id, rawPassword), 300);
             if (typeof closeModal === 'function') closeModal('userModal');
             else document.getElementById('userModal')?.classList.remove('open');
             
@@ -584,6 +581,37 @@
     };
 
     // ── الحذف الجذري والأكيد ───────────────────
+    // ── How to create / reset the login account (Supabase Auth) ───────────
+    window.showAuthAccountHelp = function (username, isNew, typedPassword) {
+        const email = (window.BD_AUTH_EMAIL ? window.BD_AUTH_EMAIL(username) : String(username).toLowerCase() + '@bitdentra.local');
+        const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        let m = document.getElementById('authHelpModal');
+        if (!m) { m = document.createElement('div'); m.id = 'authHelpModal'; m.className = 'modal-base'; document.body.appendChild(m); }
+        m.innerHTML = `
+        <div class="modal-box max-w-md" dir="rtl">
+            <div class="flex justify-between items-center mb-3 border-b pb-3">
+                <h3 class="text-lg font-bold">🔐 ${isNew ? 'إنشاء حساب الدخول' : 'تغيير كلمة السر'}</h3>
+                <button type="button" onclick="closeModal('authHelpModal')" class="text-gray-300 hover:text-red-400 text-xl w-7 h-7 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div style="font-size:13px;line-height:1.9;color:#334155">
+                كلمات السر بقت محفوظة في <b>Supabase Auth</b> بس (أأمن). اعمل الخطوة دي مرة واحدة:
+                <ol style="margin:8px 18px 8px 0;list-style:decimal">
+                    <li>افتح <b>supabase.com</b> ← مشروع العيادة ← <b>Authentication</b> ← <b>Users</b></li>
+                    ${isNew
+                        ? '<li>اضغط <b>Add user</b> ← <b>Create new user</b></li><li>الإيميل: <b>انسخه من تحت</b> — وكلمة السر: اللي تختارها للمستخدم</li><li>علّم على <b>Auto Confirm User</b> واضغط Create</li>'
+                        : '<li>دوّر على الإيميل اللي تحت ← اضغط على المستخدم ← <b>Reset password</b> أو حط كلمة سر جديدة</li>'}
+                </ol>
+                <div style="display:flex;gap:6px;align-items:center;background:#f1f5f9;border-radius:10px;padding:8px 10px;direction:ltr">
+                    <code style="flex:1;font-size:13px;font-weight:700">${esc(email)}</code>
+                    <button type="button" id="authHelpCopy" class="btn btn-outline text-xs">Copy</button>
+                </div>
+                <p style="font-size:11.5px;color:#64748b;margin-top:8px">المستخدم هيدخل باسم المستخدم <b>${esc(username)}</b> عادي — مش محتاج يعرف الإيميل.</p>
+            </div>
+        </div>`;
+        m.querySelector('#authHelpCopy').onclick = async () => { try { await navigator.clipboard.writeText(email); if (window.showToast) showToast('تم النسخ ✓'); } catch (_) { window.prompt('Copy:', email); } };
+        if (typeof openModal === 'function') openModal('authHelpModal'); else m.classList.add('open');
+    };
+
     window.deleteUser = async function (id, username) {
         if (!navigator.onLine) {
             alert('عذراً، يجب أن تكون متصلاً بالإنترنت لحذف المستخدمين.');

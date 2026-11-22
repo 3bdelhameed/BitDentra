@@ -132,7 +132,7 @@
 
     async function getUpcomingAppointment(patientId) {
         try {
-            const todayStr = new Date().toISOString().split('T')[0];
+            const todayStr = typeof window.today === 'function' ? window.today() : new Date().toISOString().split('T')[0];
             const rows = await window.dbGetAll('appointments', { patient_id: patientId });
             return rows
                 .filter(row => String(row?.date || '') >= todayStr && String(row?.status || '') !== 'Cancelled')

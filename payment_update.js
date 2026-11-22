@@ -134,6 +134,9 @@
 
 // ── PAYMENT: فتح مودال الدفعة ────────────────────────────────────────
 window.openRecordPaymentModal = async function (treatmentId, patientId) {
+    // Use the installments window: it records the payment WITH its date
+    // (adding to "paid" directly made the money count on the old treatment date).
+    if (typeof window.openSessionPayment === 'function') return window.openSessionPayment(treatmentId, patientId);
     const treatments = await dbGetAll('treatments', { patient_id: patientId });
     const tr = treatments.find(t => t.id == treatmentId);
     if (!tr) { showToast('لم يُعثر على العلاج', 'error'); return; }
@@ -257,6 +260,21 @@ window.openEditTreatmentModal = async function (treatmentId, patientId) {
     document.getElementById('editPaidAmount').value         = parseFloat(tr.paid) || 0;
     document.getElementById('editNotes').value              = tr.notes || '';
 
+    // If the treatment has payment records, "paid" is their sum → edit it through the payments
+    let _payRecs = [];
+    try { _payRecs = await dbGetAll('session_payments', { treatment_id: treatmentId }); } catch (_) {}
+    const paidEl = document.getElementById('editPaidAmount');
+    let hint = document.getElementById('editPaidHint');
+    if (!hint && paidEl) { hint = document.createElement('p'); hint.id = 'editPaidHint'; hint.style.cssText = 'font-size:11px;color:#b45309;margin-top:4px'; paidEl.insertAdjacentElement('afterend', hint); }
+    if (_payRecs.length) {
+        const sum = _payRecs.reduce((a, p) => a + (parseFloat(p.amount) || 0), 0);
+        paidEl.value = sum; paidEl.readOnly = true; paidEl.style.background = '#f8fafc';
+        if (hint) { hint.textContent = `المدفوع = مجموع ${_payRecs.length} دفعة مسجّلة. للتعديل: أضف أو احذف دفعة من زرار "دفعة".`; hint.style.display = 'block'; }
+    } else if (paidEl) {
+        paidEl.readOnly = false; paidEl.style.background = '';
+        if (hint) hint.style.display = 'none';
+    }
+
     openModal('editTreatmentModal');
     setTimeout(() => document.getElementById('editProcedure')?.focus(), 150);
 };
@@ -268,8 +286,14 @@ window.submitEditTreatment = async function () {
     const patientId   = parseInt(document.getElementById('editTreatmentPatientId').value);
     const procedure   = document.getElementById('editProcedure').value.trim();
     const totalCost   = parseFloat(document.getElementById('editTotalCost').value) || 0;
-    const paid        = parseFloat(document.getElementById('editPaidAmount').value) || 0;
+    let   paid        = parseFloat(document.getElementById('editPaidAmount').value) || 0;
     const notes       = document.getElementById('editNotes').value.trim();
+    // Treatments with payment records: paid stays = sum of the records (never overwritten here)
+    let _hasPayRecs = false;
+    try {
+        const recs = await dbGetAll('session_payments', { treatment_id: treatmentId });
+        if (recs.length) { _hasPayRecs = true; paid = recs.reduce((a, p) => a + (parseFloat(p.amount) || 0), 0); }
+    } catch (_) {}
 
     if (!procedure) {
         showToast('أدخل اسم الإجراء', 'error');
@@ -295,6 +319,7 @@ window.submitEditTreatment = async function () {
             paid:       paid,
             notes:      notes,
         };
+        if (_hasPayRecs) delete updateData.paid;
 
         // Recalculate doctor commission if doctor exists
         try {

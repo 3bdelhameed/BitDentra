@@ -75,7 +75,7 @@
 
         const results = await Promise.allSettled(
             tables.map(t =>
-                window._sb.from(t).select('*')
+                (typeof window.bdFetchAllRows === 'function' ? window.bdFetchAllRows(t) : window._sb.from(t).select('*'))
                     .then(({ data, error }) => {
                         if (error) throw error;
                         return data || [];
@@ -320,47 +320,16 @@
         const c = window._appCache;
         if (!c.loaded) return;
 
-        const today = new Date().toISOString().split('T')[0];
+        // local date (toISOString() is UTC → in Egypt, midnight–2am showed yesterday)
+        const today = (function () { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
         const curr  = typeof getCurrency === 'function' ? getCurrency() : 'EGP';
         const lang  = typeof currentLang !== 'undefined' ? currentLang : 'en';
 
         const $ = id => document.getElementById(id);
         if ($('totalPatientsCount')) $('totalPatientsCount').innerText = c.patients.length;
 
-        let rev = 0, exp = 0;
-        c.treatments.forEach(t => {
-            const d = t.date || (t.created_at || '').split('T')[0];
-            if (d === today) rev += parseFloat(t.paid) || 0;
-        });
-        c.expenses.forEach(e => {
-            if (e.date === today) exp += parseFloat(e.amount) || 0;
-        });
-
-        if ($('todayRevenue'))  $('todayRevenue').innerText  = rev.toFixed(2) + ' ' + curr;
-        if ($('todayExpenses')) $('todayExpenses').innerText = exp.toFixed(2) + ' ' + curr;
-        const netPreload = rev - exp;
-        if ($('netProfit'))     $('netProfit').innerText     = netPreload.toFixed(2) + ' ' + curr;
-        const bannerNetPreload = $('dashBannerNet');
-        if (bannerNetPreload) {
-            bannerNetPreload.innerHTML = `${Math.round(netPreload).toLocaleString()} <small class="text-xs font-normal text-white">${curr}</small>`;
-            bannerNetPreload.className = `text-2xl lg:text-3xl font-black tracking-tight ${netPreload >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
-        }
-
-        // ── أكثر إجراء اليوم (Top Procedure Today) ──
-        const topElPreload = $('dashTopProc');
-        if (topElPreload) {
-            const todayTr = (c.treatments || []).filter(t => {
-                const d = t.date || (t.created_at || t.createdAt || '').split('T')[0];
-                return d === today;
-            });
-            const procCount = {};
-            todayTr.forEach(t => {
-                const p = (t.procedure || t.name || '').trim();
-                if (p) procCount[p] = (procCount[p] || 0) + 1;
-            });
-            const topProc = Object.entries(procCount).sort((a,b) => b[1] - a[1])[0];
-            topElPreload.innerText = topProc ? `${topProc[0]} (${topProc[1]})` : '—';
-        }
+        // Money cards + top procedure: one correct calculation (dashboard_money.js)
+        if (typeof window.bdRenderDashboardMoney === 'function') window.bdRenderDashboardMoney();
 
         // ── مرضى جدد هذا الشهر (New Patients This Month) ──
         const newElPreload = $('dashNewPatients');
@@ -461,9 +430,9 @@
                 const sc = { Waiting:'badge-waiting', Inside:'badge-inside', Examined:'badge-examined', Cancelled:'badge-cancelled' };
                 al.innerHTML = todayAppts.map(a => `
                     <div class="grid grid-cols-4 gap-2 px-4 py-3 text-xs text-center border-b border-gray-50 items-center hover:bg-gray-50">
-                        <div class="font-bold text-blue-600">${a.time||''}</div>
-                        <div class="font-semibold text-gray-800 truncate cursor-pointer hover:text-blue-600" onclick="openPatientProfile(${a.patient_id||a.patientId})">${a.patient_name||a.patientName||'—'}</div>
-                        <div class="text-gray-400 truncate">${a.doctor||''}</div>
+                        <div class="font-bold text-blue-600">${(window.escapeHtml||String)(a.time||'')}</div>
+                        <div class="font-semibold text-gray-800 truncate cursor-pointer hover:text-blue-600" onclick="openPatientProfile(${a.patient_id||a.patientId})">${(window.escapeHtml||String)(a.patient_name||a.patientName||'—')}</div>
+                        <div class="text-gray-400 truncate">${(window.escapeHtml||String)(a.doctor||'')}</div>
                         <div><select onchange="updateAppointmentStatus(${a.id},this.value)" class="badge ${sc[a.status]||'badge-waiting'} border-0 bg-transparent font-semibold text-xs outline-none cursor-pointer w-full">
                             <option value="Waiting"   ${a.status==='Waiting'  ?'selected':''}>Waiting</option>
                             <option value="Inside"    ${a.status==='Inside'   ?'selected':''}>Inside</option>
@@ -550,8 +519,8 @@
             const b    = bmap[p.id] || { cost:0, paid:0 };
             const debt = b.cost - b.paid;
             const debtHtml = debt > 0.01
-                ? `<span class="badge" style="background:#fef2f2;color:#ef4444">${debt.toFixed(2)} ${curr}</span>`
-                : `<span class="badge" style="background:#f0fdf4;color:#16a34a">مسدد ✓</span>`;
+                ? `<span class="badge" data-bal-pid="${p.id}" style="background:#fef2f2;color:#ef4444">${debt.toFixed(2)} ${curr}</span>`
+                : `<span class="badge" data-bal-pid="${p.id}" style="background:#f0fdf4;color:#16a34a">مسدد ✓</span>`;
             return `<tr class="border-b border-gray-50 hover:bg-blue-50 transition cursor-pointer" onclick="openPatientProfile(${p.id})">
                 <td class="p-3 text-gray-400 text-sm">${i+1}</td>
                 <td class="p-3"><div class="flex items-center gap-2">

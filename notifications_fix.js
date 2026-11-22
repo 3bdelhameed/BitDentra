@@ -111,8 +111,10 @@
         try {
             const appts = await window.dbGetAll('appointments');
             const now   = new Date();
-            const todayStr    = now.toISOString().split('T')[0];
-            const tomorrowStr = new Date(now.getTime() + 86400000).toISOString().split('T')[0];
+            // local dates (toISOString() is UTC → wrong day between midnight and 2am in Egypt)
+            const _loc = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+            const todayStr    = _loc(now);
+            const tomorrowStr = _loc(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
 
             const todayCount    = appts.filter(a => a.date === todayStr    && a.status !== 'Cancelled').length;
             const tomorrowCount = appts.filter(a => a.date === tomorrowStr && a.status !== 'Cancelled').length;

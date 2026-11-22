@@ -102,7 +102,7 @@ window.refreshAllDoctorDropdowns = async function () {
     if (apptSel) {
         const cur = apptSel.value;
         apptSel.innerHTML = `<option value="">${docText('doc.chooseDoctor', '— Choose doctor —')}</option>` +
-            active.map(d => `<option value="${docName(d)}">${docName(d)}${d.specialty ? ' - ' + d.specialty : ''}</option>`).join('');
+            active.map(d => `<option value="${(window.escapeHtml||String)(docName(d))}">${(window.escapeHtml||String)(docName(d))}${d.specialty ? ' - ' + (window.escapeHtml||String)(d.specialty) : ''}</option>`).join('');
         if (cur) apptSel.value = cur;
     }
 
@@ -110,7 +110,7 @@ window.refreshAllDoctorDropdowns = async function () {
     if (treatSel) {
         const cur = treatSel.value;
         treatSel.innerHTML = `<option value="">${docText('doc.chooseTreatingDoctor', '— Choose treating doctor —')}</option>` +
-            active.map(d => `<option value="${d.id}" data-pct="${docPct(d)}" data-name="${docName(d)}">${docName(d)}${docPct(d) ? ' (' + docPct(d) + '%)' : ''}</option>`).join('');
+            active.map(d => `<option value="${d.id}" data-pct="${docPct(d)}" data-name="${(window.escapeHtml||String)(docName(d))}">${(window.escapeHtml||String)(docName(d))}${docPct(d) ? ' (' + docPct(d) + '%)' : ''}</option>`).join('');
         if (cur) treatSel.value = cur;
     }
 };
@@ -293,7 +293,7 @@ window.refreshAllDoctorDropdowns = async function () {
         apptSel.innerHTML =
             '<option value="">— اختر الطبيب —</option>' +
             active.map(d =>
-                `<option value="${docName(d)}">${docName(d)}${d.specialty ? ' — ' + d.specialty : ''}</option>`
+                `<option value="${(window.escapeHtml||String)(docName(d))}">${(window.escapeHtml||String)(docName(d))}${d.specialty ? ' — ' + (window.escapeHtml||String)(d.specialty) : ''}</option>`
             ).join('');
         if (cur) apptSel.value = cur;
     }
@@ -305,8 +305,8 @@ window.refreshAllDoctorDropdowns = async function () {
         treatSel.innerHTML =
             '<option value="">— اختر الطبيب المعالج —</option>' +
             active.map(d =>
-                `<option value="${d.id}" data-pct="${docPct(d)}" data-name="${docName(d)}">
-                    ${docName(d)}${docPct(d) ? ' (' + docPct(d) + '%)' : ''}
+                `<option value="${d.id}" data-pct="${docPct(d)}" data-name="${(window.escapeHtml||String)(docName(d))}">
+                    ${(window.escapeHtml||String)(docName(d))}${docPct(d) ? ' (' + docPct(d) + '%)' : ''}
                 </option>`
             ).join('');
         if (cur) treatSel.value = cur;
@@ -537,7 +537,7 @@ async function calcDoctorSalary(docId, monthFilter) {
 
             return `<tr class="border-b border-gray-50 hover:bg-slate-50 text-xs">
               <td class="p-2 text-gray-400">${t.date || '—'}</td>
-              <td class="p-2 font-medium text-gray-700">${t.procedure || '—'}${labBadge}</td>
+              <td class="p-2 font-medium text-gray-700">${(window.escapeHtml||String)(t.procedure || '—')}${labBadge}</td>
               <td class="p-2 text-gray-500">${t.patient_name ?? t.patientName ?? '—'}</td>
               <td class="p-2 text-right text-gray-700">${cost.toLocaleString()} ${curr}</td>
               <td class="p-2 text-right text-green-600 font-semibold">${paid.toLocaleString()} ${curr}</td>
@@ -734,11 +734,11 @@ window.loadDoctors = async function () {
         <tr class="border-b border-gray-50 hover:bg-purple-50 transition text-sm ${!act ? 'opacity-50' : ''}">
           <td class="p-3">
             <div class="flex items-center gap-2">
-              <div class="w-8 h-8 rounded-xl bg-purple-100 text-purple-600 flex items-center justify-center font-bold text-sm flex-shrink-0">${nm.charAt(0) || '?'}</div>
+              <div class="w-8 h-8 rounded-xl bg-purple-100 text-purple-600 flex items-center justify-center font-bold text-sm flex-shrink-0">${(window.escapeHtml||String)(nm.charAt(0) || '?')}</div>
               <div>
-                <span class="font-semibold text-gray-800 block">${nm || '—'}</span>
-                ${(doc.name_en || doc.nameEn) ? `<span class="text-xs text-gray-400">${doc.name_en || doc.nameEn}</span>` : ''}
-                ${doc.specialty ? `<span class="text-xs text-blue-400 block">${doc.specialty}</span>` : ''}
+                <span class="font-semibold text-gray-800 block">${(window.escapeHtml||String)(nm || '—')}</span>
+                ${(doc.name_en || doc.nameEn) ? `<span class="text-xs text-gray-400">${(window.escapeHtml||String)(doc.name_en || doc.nameEn)}</span>` : ''}
+                ${doc.specialty ? `<span class="text-xs text-blue-400 block">${(window.escapeHtml||String)(doc.specialty)}</span>` : ''}
               </div>
             </div>
           </td>

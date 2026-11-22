@@ -69,43 +69,10 @@
             const totalEl = document.getElementById('totalPatientsCount');
             if (totalEl) totalEl.innerText = patients.length;
 
-            let dailyRevenue = 0, dailyExpense = 0;
-            treatments.forEach(tr => {
-                if (tr.date === todayStr) dailyRevenue += parseFloat(tr.paid) || 0;
-            });
-            expenses.forEach(e => {
-                if (e.date === todayStr) dailyExpense += parseFloat(e.amount) || 0;
-            });
-            const net = dailyRevenue - dailyExpense;
-
-            const revEl  = document.getElementById('todayRevenue');
-            const expEl  = document.getElementById('todayExpenses');
-            const netEl  = document.getElementById('netProfit');
+            // Money cards + top procedure: one correct calculation (dashboard_money.js)
+            if (typeof window.bdRenderDashboardMoney === 'function') await window.bdRenderDashboardMoney();
             const dateEl = document.getElementById('dashDate');
             const greetEl= document.getElementById('dashGreeting');
-
-            if (revEl)  revEl.innerText  = `${dailyRevenue} ${curr}`;
-            if (expEl)  expEl.innerText  = `${dailyExpense} ${curr}`;
-            if (netEl)  netEl.innerText  = `${net} ${curr}`;
-
-            const bannerNet = document.getElementById('dashBannerNet');
-            if (bannerNet) {
-                bannerNet.innerHTML = `${net.toLocaleString()} <small class="text-xs font-normal text-white">${curr}</small>`;
-                bannerNet.className = `text-2xl lg:text-3xl font-black tracking-tight ${net >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
-            }
-
-            // ── أكثر إجراء اليوم (Top Procedure Today) ──
-            const topElFix = document.getElementById('dashTopProc');
-            if (topElFix) {
-                const todayTr = treatments.filter(tr => tr.date === todayStr);
-                const procCount = {};
-                todayTr.forEach(tr => {
-                    const p = (tr.procedure || '').trim();
-                    if (p) procCount[p] = (procCount[p] || 0) + 1;
-                });
-                const topProc = Object.entries(procCount).sort((a,b) => b[1]-a[1])[0];
-                topElFix.innerText = topProc ? `${topProc[0]} (${topProc[1]})` : '—';
-            }
 
             // ── مرضى جدد هذا الشهر (New Patients This Month) ──
             const newElFix = document.getElementById('dashNewPatients');
@@ -208,7 +175,7 @@
                         <div onclick="openPatientProfile(${p.id})" class="flex items-center gap-2 p-2.5 hover:bg-blue-50 cursor-pointer rounded-xl transition group border-b border-gray-50 last:border-0">
                             <div class="w-7 h-7 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center text-xs font-bold shrink-0">${(p.name || '?').charAt(0)}</div>
                             <div class="flex-1 min-w-0">
-                                <p class="font-semibold text-sm text-gray-800 truncate">${p.name || '—'}</p>
+                                <p class="font-semibold text-sm text-gray-800 truncate">${(window.escapeHtml||String)(p.name || '—')}</p>
                                 <p class="text-[10px] text-gray-400">${p.phone || ''}</p>
                             </div>
                             <i class="fa-solid fa-chevron-right text-xs text-gray-300 group-hover:text-blue-400"></i>
@@ -250,9 +217,9 @@
                 }
 
                 return `<div class="grid grid-cols-4 gap-2 px-4 py-3 text-xs text-center border-b border-gray-50 items-center hover:bg-gray-50">
-                    <div class="font-bold text-blue-600">${a.time || '--:--'}</div>
-                    <div class="font-semibold text-gray-800 truncate cursor-pointer hover:text-blue-600" onclick="openPatientProfile(${pid})">${pName}</div>
-                    <div class="text-gray-400 truncate">${a.doctor || '—'}</div>
+                    <div class="font-bold text-blue-600">${(window.escapeHtml||String)(a.time || '--:--')}</div>
+                    <div class="font-semibold text-gray-800 truncate cursor-pointer hover:text-blue-600" onclick="openPatientProfile(${pid})">${(window.escapeHtml||String)(pName)}</div>
+                    <div class="text-gray-400 truncate">${(window.escapeHtml||String)(a.doctor || '—')}</div>
                     <div>
                         <select onchange="updateAppointmentStatus(${a.id}, this.value)" class="badge ${sc} border-0 bg-transparent font-semibold text-xs outline-none cursor-pointer w-full">
                             <option value="Waiting"   ${a.status === 'Waiting'   ? 'selected' : ''}>${t('appts.waiting')}</option>

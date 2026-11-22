@@ -574,41 +574,39 @@
             if (txt) txt.textContent = msg;
         }
 
-        async function loadUsersFromDB() {
-            setDbStatus('connecting', 'Connecting to database…');
-            const sb = getSB();
-            if (!sb) {
-                const cached = loadUsersCache().filter(u => u && u.is_active !== false);
-                if (cached.length) {
-                    _dbUsers = cached;
-                    setDbStatus('online', 'Offline cache ready');
-                } else {
-                    setDbStatus('error', 'Cannot reach database');
-                }
-                return;
-            }
+        // ── Supabase Auth login (security upgrade) ─────────────────────────
+        // Login accounts live in Supabase Auth as <username>@<AUTH_EMAIL_DOMAIN>.
+        // The page no longer downloads the users table (it used to send every
+        // user's password hash to any visitor).
+        const AUTH_EMAIL_DOMAIN = 'bitdentra.local';
+        const OFFLINE_CREDS_KEY = 'bd_offline_creds_v1';   // per-device, only users who logged in here
+        const authEmail = u => String(u || '').trim().toLowerCase() + '@' + AUTH_EMAIL_DOMAIN;
+        function loadOfflineCreds() { try { return JSON.parse(localStorage.getItem(OFFLINE_CREDS_KEY) || '{}') || {}; } catch (_) { return {}; } }
+        async function saveOfflineCred(user, password) {
             try {
-                const { data, error } = await sb
-                    .from('clinic_users')
-                    .select('id, username, password, is_active, role, name_ar, name_en, permissions')
-                    .eq('is_active', true);
-                if (error) throw error;
-                _dbUsers = data || [];
-                if (window.clinicAuth) {
-                    await window.clinicAuth.migrateLegacyUserPasswords(sb, _dbUsers);
-                }
-                saveUsersCache(_dbUsers);
-                setDbStatus('online', 'Connected — ready to sign in');
-            } catch (e) {
-                const cached = loadUsersCache().filter(u => u && u.is_active !== false);
-                if (cached.length) {
-                    _dbUsers = cached;
-                    setDbStatus('online', 'Offline cache ready');
-                } else {
-                    setDbStatus('error', 'Database unavailable — cannot sign in');
-                }
-                console.warn('[DB]', e.message);
-            }
+                if (!window.clinicAuth) return;
+                const all = loadOfflineCreds();
+                const { password: _pw, ...profile } = user || {};
+                all[String(user.username).toLowerCase()] = { hash: await window.clinicAuth.hashPassword(password), user: profile, at: Date.now() };
+                localStorage.setItem(OFFLINE_CREDS_KEY, JSON.stringify(all));
+                localStorage.removeItem(USERS_CACHE_KEY);   // old cache held everyone's hashes
+            } catch (_) { }
+        }
+        async function loadUsersFromDB() {
+            // kept for compatibility: only shows connection status now
+            const online = navigator.onLine && !!getSB();
+            const hasOffline = Object.keys(loadOfflineCreds()).length > 0 || loadUsersCache().length > 0;
+            if (online) setDbStatus('online', 'Connected — ready to sign in');
+            else if (hasOffline) setDbStatus('online', 'Offline — sign in with a saved account');
+            else setDbStatus('error', 'Cannot reach database');
+            _dbUsers = [];
+        }
+        async function fetchOwnProfile(sb, username) {
+            const { data, error } = await sb.from('clinic_users')
+                .select('id, username, is_active, role, name_ar, name_en, permissions')
+                .ilike('username', username).limit(1);
+            if (error) throw error;
+            return (data && data[0]) || null;
         }
 
         const LANG = {
@@ -678,43 +676,45 @@
             const btn = document.getElementById('loginBtn'); const s = LANG[loginLang];
             if (!username || !password) { showAlert('alertBox', s.fillAll, 'error'); return; }
             const sb = getSB();
-            const canUseCachedUsers = _dbUsers.length > 0;
-            if (!sb && !canUseCachedUsers) {
-                showAlert('alertBox', 'Database not available. Check your internet connection.', 'error');
-                return;
-            }
             btn.classList.add('loading'); btn.disabled = true;
             try {
                 let data = null;
+                const online = !!sb && navigator.onLine;
 
-                if (sb && navigator.onLine) {
-                    const result = await sb
-                        .from('clinic_users').select('id, username, password, is_active, role, name_ar, name_en, permissions')
-                        .eq('username', username).eq('is_active', true)
-                        .single();
-                    if (!result.error && result.data) {
-                        data = result.data;
+                if (online) {
+                    // (a) Supabase Auth — the secure path
+                    const { data: auth, error: authErr } = await sb.auth.signInWithPassword({ email: authEmail(username), password });
+                    if (!authErr && auth && auth.session) {
+                        data = await fetchOwnProfile(sb, username);
+                        if (!data || data.is_active === false) {
+                            await sb.auth.signOut();
+                            throw new Error('inactive');
+                        }
+                    } else {
+                        // (b) TRANSITION ONLY: account not created in Supabase Auth yet → old check.
+                        //     Stops working automatically after security step 2 (table closed to visitors).
+                        const res = await sb.from('clinic_users')
+                            .select('id, username, password, is_active, role, name_ar, name_en, permissions')
+                            .eq('username', username).eq('is_active', true).limit(1);
+                        const legacy = res && !res.error && res.data && res.data[0];
+                        if (legacy && legacy.password && window.clinicAuth && await window.clinicAuth.verifyPassword(password, legacy.password)) {
+                            data = legacy;
+                            console.warn('[Login] legacy login used — create this user in Supabase Auth');
+                        }
                     }
-                }
-
-                if (!data) {
-                    data = _dbUsers.find(u => u.username === username && u.is_active !== false) || null;
+                } else {
+                    // (c) Offline: only users who already signed in on this device
+                    const rec = loadOfflineCreds()[username.toLowerCase()];
+                    if (rec && window.clinicAuth && await window.clinicAuth.verifyPassword(password, rec.hash)) data = rec.user;
+                    if (!data) {
+                        const old = loadUsersCache().find(u => u && u.username === username && u.is_active !== false);
+                        if (old && old.password && window.clinicAuth && await window.clinicAuth.verifyPassword(password, old.password)) data = old;
+                    }
+                    if (!data && !rec) throw new Error('offline-no-account');
                 }
 
                 if (!data) throw new Error('invalid');
-                const isValid = window.clinicAuth
-                    ? await window.clinicAuth.verifyPassword(password, data.password)
-                    : password === data.password;
-                if (!isValid) throw new Error('invalid');
-                if (sb && navigator.onLine && window.clinicAuth && !window.clinicAuth.isStoredPasswordHashed(data.password)) {
-                    const hashedPassword = await window.clinicAuth.hashPassword(password);
-                    const { error: migrateError } = await sb.from('clinic_users').update({ password: hashedPassword }).eq('id', data.id);
-                    if (!migrateError) {
-                        data.password = hashedPassword;
-                        _dbUsers = _dbUsers.map(u => String(u.id) === String(data.id) ? { ...u, password: hashedPassword } : u);
-                        saveUsersCache(_dbUsers);
-                    }
-                }
+                await saveOfflineCred(data, password);
                 if (remember) localStorage.setItem('clinicRemember', JSON.stringify({ username }));
                 else localStorage.removeItem('clinicRemember');
                 if (window.clinicAuth) {
@@ -732,7 +732,12 @@
                 showAlert('alertBox', s.accessGranted, 'success');
                 setTimeout(() => { window.location.href = 'index.html'; }, 700);
             } catch (e) {
-                showAlert('alertBox', s.invalidCreds, 'error');
+                const msg = e && e.message === 'offline-no-account'
+                    ? (loginLang === 'ar' ? 'لا يوجد اتصال بالإنترنت، والحساب ده ما سجّلش دخول على الجهاز ده قبل كده.' : 'Offline, and this account has not signed in on this device before.')
+                    : e && e.message === 'inactive'
+                        ? (loginLang === 'ar' ? 'الحساب ده موقوف — كلّم مدير السيستم.' : 'This account is disabled — contact the admin.')
+                        : s.invalidCreds;
+                showAlert('alertBox', msg, 'error');
                 btn.classList.remove('loading'); btn.disabled = false;
                 document.getElementById('password').value = '';
                 document.getElementById('password').focus();
@@ -749,6 +754,10 @@
             const r = localStorage.getItem('clinicRemember');
             if (r) { const { username } = JSON.parse(r); document.getElementById('username').value = username || ''; document.getElementById('rememberMe').checked = true; }
             await loadUsersFromDB();
+            try {
+                const m = localStorage.getItem('bd_login_msg');
+                if (m) { showAlert('alertBox', m, 'error'); localStorage.removeItem('bd_login_msg'); }
+            } catch (_) { }
         });
     </script>
     <script>
