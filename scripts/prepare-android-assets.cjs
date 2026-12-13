@@ -40,11 +40,13 @@ for (const entry of fs.readdirSync(projectRoot, { withFileTypes: true })) {
   copied += 1;
 }
 
-// Local libraries (Tailwind CSS, Dexie, Chart.js, Font Awesome) live in /vendor
-const vendorDir = path.join(projectRoot, "vendor");
-if (fs.existsSync(vendorDir)) {
-  fs.cpSync(vendorDir, path.join(destination, "vendor"), { recursive: true });
-  copied += 1;
+// App code lives in /js, local libraries (Tailwind CSS, Dexie, Chart.js, Font Awesome) in /vendor
+for (const dir of ["js", "vendor"]) {
+  const src = path.join(projectRoot, dir);
+  if (fs.existsSync(src)) {
+    fs.cpSync(src, path.join(destination, dir), { recursive: true });
+    copied += 1;
+  }
 }
 
 console.log(`Prepared Android web assets: ${copied} files copied to ${destination}`);
