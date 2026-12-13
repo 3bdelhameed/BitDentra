@@ -18,8 +18,8 @@
             }
         })();
     </script>
-    <script src="auth.js"></script>
-    <script src="html_guard.js"></script>
+    <script src="js/core/auth.js"></script>
+    <script src="js/core/html_guard.js"></script>
     <script>if (!window.clinicAuth || !window.clinicAuth.requireSession('login.html')) { }</script>
     <link rel="stylesheet" href="vendor/tailwind.css">
     <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css">
@@ -31,6 +31,7 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="ClinicSys">
+    <link rel="icon" type="image/png" href="icon.png">
     <link rel="apple-touch-icon" href="icon.png">
     <style>
         @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=Cairo:wght@400;600;700&display=swap');
@@ -1285,6 +1286,145 @@
             #darkModeBtn { display: none !important; }
         }
     </style>
+    <!-- sidebar drawer, appointment duration, female fields (was injected by fix_patch.js) -->
+    <style id="sidebarFixStyle">
+        @keyframes apptShake {
+            0%,100%{transform:translateX(0)}
+            20%{transform:translateX(-8px)}
+            40%{transform:translateX(8px)}
+            60%{transform:translateX(-5px)}
+            80%{transform:translateX(5px)}
+        }
+        #apptConflictWarning {
+            display: none; align-items: flex-start; padding: 10px 12px;
+            border-radius: 10px; border: 1.5px solid #fda4af;
+            background: #fff1f2; color: #be123c;
+            font-size: 12.5px; font-weight: 500; margin-top: 6px; transition: all 0.2s;
+        }
+        #bookedSlotsHint { margin-top: 2px; }
+        #appointmentDuration { width: 100%; border: 1.5px solid #e2e8f0; border-radius: 11px; padding: 10px 14px; font-size: 13.5px; outline: none; transition: border-color .18s; }
+        #appointmentDuration:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,.1); }
+
+        /* Mobile Drawer (<= 768px) */
+        @media (max-width: 768px) {
+            #sidebar {
+                position: fixed !important;
+                left: 0 !important;
+                right: auto !important;
+                top: 0 !important;
+                bottom: 0 !important;
+                height: 100vh !important;
+                z-index: 70 !important;
+                transform: translateX(-100%) !important;
+                transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
+                width: 240px !important;
+                box-shadow: 4px 0 24px rgba(0,0,0,0.18) !important;
+            }
+            #sidebar.mobile-open {
+                transform: translateX(0) !important;
+            }
+            [dir="rtl"] #sidebar,
+            html[dir="rtl"] #sidebar,
+            body[dir="rtl"] #sidebar,
+            .rtl #sidebar {
+                left: auto !important;
+                right: 0 !important;
+                transform: translateX(100%) !important;
+                box-shadow: -4px 0 24px rgba(0,0,0,0.18) !important;
+            }
+            [dir="rtl"] #sidebar.mobile-open,
+            html[dir="rtl"] #sidebar.mobile-open,
+            body[dir="rtl"] #sidebar.mobile-open,
+            .rtl #sidebar.mobile-open {
+                transform: translateX(0) !important;
+            }
+            #sidebarBackdrop {
+                position: fixed !important;
+                inset: 0 !important;
+                background: rgba(0,0,0,0.45) !important;
+                z-index: 65 !important;
+            }
+        }
+
+        /* Desktop & Tablet (> 768px) - Flexbox flow */
+        @media (min-width: 769px) {
+            #sidebar {
+                position: relative !important;
+                top: auto !important;
+                bottom: auto !important;
+                left: auto !important;
+                right: auto !important;
+                height: 100vh !important;
+                transform: none !important;
+                box-shadow: none !important;
+                transition: width 0.25s ease !important;
+                width: 240px;
+            }
+            [dir="rtl"] #sidebar,
+            html[dir="rtl"] #sidebar,
+            body[dir="rtl"] #sidebar,
+            .rtl #sidebar {
+                position: relative !important;
+                transform: none !important;
+                left: auto !important;
+                right: auto !important;
+            }
+            #sidebarBackdrop {
+                display: none !important;
+            }
+            #sidebar.sidebar-collapsed { width: 56px !important; overflow: hidden; }
+            #sidebar.sidebar-collapsed .sidebar-link span,
+            #sidebar.sidebar-collapsed [data-t],
+            #sidebar.sidebar-collapsed .nav-label,
+            #sidebar.sidebar-collapsed .sidebar-logo-text,
+            #sidebar.sidebar-collapsed .logout-label,
+            #sidebar.sidebar-collapsed .sidebar-footer-card,
+            #sidebar.sidebar-collapsed .sidebar-footer-text { display: none !important; }
+            #sidebar.sidebar-collapsed .sidebar-link { justify-content: center !important; padding-left: 0 !important; padding-right: 0 !important; }
+            #sidebar.sidebar-collapsed #sidebarLogoArea { justify-content: center !important; padding: 0 !important; }
+        }
+
+        #tpUpperRow, #tpLowerRow { display: flex !important; flex-wrap: nowrap !important; justify-content: center !important; align-items: center !important; overflow-x: auto !important; padding: 4px 2px !important; gap: 0 !important; }
+        #femaleOnlyFields { grid-template-columns: 1fr 1fr; }
+    </style>
+    <!-- toast colours + bell badge -->
+    <style id="notifFixStyles">
+        /* Warning Toast — برتقالي */
+        .toast.warning {
+            background: #92400e;
+            border-left: 4px solid #f59e0b;
+        }
+        /* Info Toast — أزرق */
+        .toast.info {
+            background: #1e3a5f;
+            border-left: 4px solid #3b82f6;
+        }
+        /* Dark mode overrides */
+        body.dark .toast.success  { background: #14532d; border-left: 4px solid #22c55e; }
+        body.dark .toast.error    { background: #7f1d1d; border-left: 4px solid #ef4444; }
+        body.dark .toast.warning  { background: #78350f; border-left: 4px solid #f59e0b; }
+        body.dark .toast.info     { background: #1e3a5f; border-left: 4px solid #3b82f6; }
+
+        /* Toast أوسع قليلاً عشان النص العربي */
+        .toast {
+            max-width: 360px;
+            min-width: 220px;
+        }
+
+        /* أيقونة Toast */
+        .toast i {
+            flex-shrink: 0;
+            font-size: 15px;
+        }
+
+        /* Badge animation */
+        #notifBadge {
+            transition: transform 0.2s ease;
+        }
+        #notifBadge.bump {
+            transform: scale(1.5);
+        }
+    </style>
 </head>
 
 <body class="flex h-screen overflow-hidden text-gray-800">
@@ -1292,7 +1432,9 @@
     <!-- ══════════════ SIDEBAR ══════════════ -->
     <aside class="w-60 bg-white shadow-sm flex flex-col z-20 flex-shrink-0 border-r border-gray-100" id="sidebar">
         <div class="h-16 flex items-center justify-center border-b border-gray-100" id="sidebarLogoArea">
-            <span class="text-xl font-bold text-blue-900 sidebar-logo-text">Bit<span class="text-blue-500">Dentra</span>
+            <img src="logo1.png" alt="BitDentra" style="height:50px;object-fit:contain;"
+                onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+            <span class="text-xl font-bold text-blue-900 sidebar-logo-text" style="display:none">Bit<span class="text-blue-500">Dentra</span>
                 <i class="fa-solid fa-tooth text-blue-400 ml-1 text-base"></i></span>
         </div>
         <!-- Skeleton — يظهر أثناء تحميل الصلاحيات -->
@@ -1886,11 +2028,27 @@
                     <button onclick="openModal('addExpenseModal')" class="btn btn-red"><i class="fa-solid fa-plus"></i>
                         New Expense</button>
                 </div>
-                <div class="grid grid-cols-3 gap-4 mb-4">
+                <!-- month by month -->
+                <div class="bg-white rounded-xl border border-gray-100 p-3 mb-4">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="expShiftMonth(-1)" class="btn btn-outline px-3 py-1.5" id="expPrevMonth" aria-label="previous month"><i class="fa-solid fa-chevron-left"></i></button>
+                            <h3 class="text-base font-bold text-gray-800 min-w-[140px] text-center" id="expMonthTitle">—</h3>
+                            <button type="button" onclick="expShiftMonth(1)" class="btn btn-outline px-3 py-1.5" id="expNextMonth" aria-label="next month"><i class="fa-solid fa-chevron-right"></i></button>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="month" id="expMonthPicker" onchange="expSetMonth(this.value)" class="border border-gray-200 rounded-lg px-2 py-1.5 text-sm" dir="ltr">
+                            <button type="button" onclick="expSetMonth(today().slice(0,7))" class="btn btn-outline text-xs px-3 py-1.5" id="expThisMonthBtn">This month</button>
+                        </div>
+                    </div>
+                    <div id="expMonthsStrip" class="flex gap-2 overflow-x-auto mt-3 pb-1"></div>
+                </div>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
                     <div class="stat-card">
                         <div>
                             <h3 class="text-xl font-bold text-gray-800" id="expTotalMonth">0</h3>
-                            <p class="text-xs text-gray-400">This Month</p>
+                            <p class="text-xs text-gray-400" id="expTotalMonthLabel">This Month</p>
+                            <p class="text-[11px] mt-0.5" id="expVsPrev"></p>
                         </div>
                         <div class="w-9 h-9 bg-red-50 text-red-400 rounded-xl flex items-center justify-center"><i
                                 class="fa-solid fa-calendar"></i></div>
@@ -1906,12 +2064,21 @@
                     <div class="stat-card">
                         <div>
                             <h3 class="text-xl font-bold text-gray-800" id="expCount">0</h3>
-                            <p class="text-xs text-gray-400">Total Entries</p>
+                            <p class="text-xs text-gray-400" id="expCountLabel">Total Entries</p>
                         </div>
                         <div class="w-9 h-9 bg-gray-50 text-gray-400 rounded-xl flex items-center justify-center"><i
                                 class="fa-solid fa-list"></i></div>
                     </div>
+                    <div class="stat-card">
+                        <div>
+                            <h3 class="text-xl font-bold text-gray-800" id="expAvgMonth">0</h3>
+                            <p class="text-xs text-gray-400" id="expAvgMonthLabel">Monthly average</p>
+                        </div>
+                        <div class="w-9 h-9 bg-blue-50 text-blue-400 rounded-xl flex items-center justify-center"><i
+                                class="fa-solid fa-chart-simple"></i></div>
+                    </div>
                 </div>
+                <div id="expCategoryBreakdown" class="flex flex-wrap gap-2 mb-4"></div>
                 <div class="bg-white rounded-xl border border-gray-100 overflow-hidden">
                     <table class="w-full text-left border-collapse">
                         <thead>
@@ -3175,10 +3342,6 @@
                                 data-t="med.liverDisease">Liver Disease</span></label>
                         <label
                             class="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer hover:text-blue-600"><input
-                                type="checkbox" class="med-hist-cb rounded" value="Pregnancy"> <span
-                                data-t="med.pregnancy">Pregnancy</span></label>
-                        <label
-                            class="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer hover:text-blue-600"><input
                                 type="checkbox" class="med-hist-cb rounded" value="Penicillin Allergy"> <span
                                 data-t="med.penicillinAllergy">Penicillin Allergy</span></label>
                         <label
@@ -3193,6 +3356,15 @@
                             class="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer hover:text-blue-600"><input
                                 type="checkbox" class="med-hist-cb rounded" value="Osteoporosis"> <span
                                 data-t="med.osteoporosis">Osteoporosis</span></label>
+                        <label
+                            class="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer hover:text-blue-600"><input
+                                type="checkbox" class="med-hist-cb rounded" value="Hyperthyroidism"> <span>Hyperthyroidism</span></label>
+                        <label
+                            class="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer hover:text-blue-600"><input
+                                type="checkbox" class="med-hist-cb rounded" value="Hypothyroidism"> <span>Hypothyroidism</span></label>
+                        <label
+                            class="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer hover:text-blue-600"><input
+                                type="checkbox" class="med-hist-cb rounded" value="Chemotherapy"> <span>Chemotherapy</span></label>
                     </div>
                     <input type="text" id="patientMedHistory"
                         class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm"
@@ -4035,44 +4207,38 @@
     <div id="toast" class="toast"></div>
 
     <!-- ════════════════ SCRIPTS ════════════════ -->
-    <script src="supabase-config.js"></script>
-    <script src="dental-chart.js"></script>
-    <script src="logo_patch.js"></script>
-    <script src="app.js"></script>
-    <script src="dashboard_money.js"></script>
-    <script src="local_db.js"></script>
-    <script src="session_payments.js"></script>
-    <script src="session_payments_patch.js"></script>
-    <script src="offline_sync_patch.js"></script>
-    <script src="fix_undefined_and_refresh.js"></script>
-    <script src="appointments_upgrade.js"></script>
-    <script src="doctors_module.js"></script>
-    <script src="fix_patch.js"></script>
-    <script src="fix_tooth_display.js"></script>
-    <script src="payment_update.js"></script>
-    <script src="tooth_picker_patch.js"></script>
-    <script src="med_history_patch.js"></script>
-    <script src="offline_first_patch.js"></script>
-    <script src="startup_preload.js"></script>
-    <script src="doctors_and_patient_fix.js"></script>
-    <script src="user_management.js"></script>
-    <script src="audit_log.js"></script>
-    <script src="offline_profile_fix.js"></script>
-    <script src="procedures_catalog.js"></script>
-    <script src="patient_child_feature.js"></script>
-    <script src="user_header_patch.js"></script>
-    <script src="notifications_fix.js"></script>
-    <script src="easy_wins.js"></script>
-    <script src="patient_powerups.js"></script>
-    <script src="profile_header_fix.js"></script>
-    <script src="realistic_teeth.js"></script>
-    <script src="edit_records_patch.js"></script>
-    <script src="daily_close.js"></script>
-    <script src="wa_reminders.js"></script>
-    <script src="followup_suggest.js"></script>
-    <script src="smart_assistant.js"></script>
-    <script src="auth_guard.js"></script>
-    <script src="i18n_ar_patch.js"></script>
+    <script src="js/core/supabase-config.js"></script>
+    <script src="js/features/dental-chart.js"></script>
+    <script src="js/core/app.js"></script>
+    <script src="js/features/dashboard_money.js"></script>
+    <script src="js/core/local_db.js"></script>
+    <script src="js/features/session_payments.js"></script>
+    <script src="js/offline/offline_sync_patch.js"></script>
+    <script src="js/patches/fix_undefined_and_refresh.js"></script>
+    <script src="js/features/appointments_upgrade.js"></script>
+    <script src="js/features/doctors_module.js"></script>
+    <script src="js/features/patient_form.js"></script>
+    <script src="js/features/payment_update.js"></script>
+    <script src="js/features/tooth_picker.js"></script>
+    <script src="js/offline/offline_first_patch.js"></script>
+    <script src="js/offline/startup_preload.js"></script>
+    <script src="js/patches/doctors_and_patient_fix.js"></script>
+    <script src="js/features/user_management.js"></script>
+    <script src="js/features/audit_log.js"></script>
+    <script src="js/offline/offline_profile_fix.js"></script>
+    <script src="js/features/procedures_catalog.js"></script>
+    <script src="js/features/patient_child_feature.js"></script>
+    <script src="js/features/easy_wins.js"></script>
+    <script src="js/features/patient_powerups.js"></script>
+    <script src="js/patches/profile_header_fix.js"></script>
+    <script src="js/features/realistic_teeth.js"></script>
+    <script src="js/patches/edit_records_patch.js"></script>
+    <script src="js/features/daily_close.js"></script>
+    <script src="js/features/wa_reminders.js"></script>
+    <script src="js/features/followup_suggest.js"></script>
+    <script src="js/features/smart_assistant.js"></script>
+    <script src="js/core/auth_guard.js"></script>
+    <script src="js/patches/i18n_ar_patch.js"></script>
 
     <!-- ══ REPORT TABS ══ -->
     <script>
